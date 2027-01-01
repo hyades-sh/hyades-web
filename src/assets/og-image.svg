@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <radialGradient id="glow1" cx="50%" cy="0%" r="75%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#060911" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="90%" cy="20%" r="55%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#060911" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#94a3b8" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="630" fill="#060911"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <rect width="1200" height="630" fill="url(#glow1)"/>
+  <rect width="1200" height="630" fill="url(#glow2)"/>
+  <rect x="28" y="28" width="1144" height="574" rx="22" stroke="#1e293b" stroke-width="2" fill="none"/>
+
+  <!-- Hyades V-cluster emblem -->
+  <g transform="translate(86, 86)">
+    <rect width="68" height="68" rx="16" fill="#0b1220" stroke="#1e293b" stroke-width="2"/>
+    <path d="M17 19 L29 35 L35 50 L45 34 L53 19" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M29 35 L45 34" stroke="#34d399" stroke-width="1.8" stroke-dasharray="3.5 3.5"/>
+    <circle cx="17" cy="19" r="3.8" fill="#e2e8f0"/>
+    <circle cx="29" cy="35" r="3.5" fill="#38bdf8"/>
+    <circle cx="35" cy="50" r="4.4" fill="#34d399"/>
+    <circle cx="45" cy="34" r="3.5" fill="#38bdf8"/>
+    <circle cx="53" cy="19" r="4.6" fill="#fbbf24"/>
+  </g>
+
+  <text x="174" y="128" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="-0.5">hyades.sh</text>
+  <rect x="356" y="99" width="166" height="36" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="374" y="123" fill="#7dd3fc" font-family="Menlo, Monaco, Consolas, monospace" font-size="18" font-weight="600">constellation</text>
+
+  <!-- Headline -->
+  <text x="86" y="250" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.2">Queue-aware multi-cluster</text>
+  <text x="86" y="314" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.2">autoscaling &amp; <tspan fill="#38bdf8">GPU overflow</tspan></text>
+  <text x="86" y="378" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.2">for Kubernetes.</text>
+
+  <!-- Subtext -->
+  <text x="86" y="438" fill="#94a3b8" font-family="Inter, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="20">Redis Streams · RabbitMQ · Headscale + mTLS · Zero app changes · Apache-2.0</text>
+
+  <!-- Install box -->
+  <rect x="86" y="484" width="660" height="64" rx="12" fill="#0b1220" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="114" y="524" fill="#34d399" font-family="Menlo, Monaco, Consolas, monospace" font-size="22" font-weight="600">$</text>
+  <text x="142" y="524" fill="#e2e8f0" font-family="Menlo, Monaco, Consolas, monospace" font-size="22">curl -fsSL https://hyades.sh/install.sh | sh</text>
+
+  <!-- Decorative right-side topology visual -->
+  <g transform="translate(892, 92)" opacity="0.95">
+    <rect x="0" y="0" width="234" height="106" rx="14" fill="#0b1220" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="24" cy="28" r="5" fill="#fbbf24"/>
+    <text x="38" y="34" fill="#f8fafc" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="600">cluster-1 (full)</text>
+    <text x="20" y="64" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="13">GPU load: 98%</text>
+    <text x="20" y="88" fill="#fbbf24" font-family="Menlo, Monaco, monospace" font-size="13">overflow -&gt; remote</text>
+
+    <path d="M117 108 L117 216" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <polygon points="110,210 124,210 117,222" fill="#38bdf8"/>
+    <rect x="31" y="144" width="172" height="32" rx="8" fill="#082f49" stroke="#38bdf8" stroke-opacity="0.55"/>
+    <text x="117" y="165" text-anchor="middle" fill="#7dd3fc" font-family="Menlo, Monaco, monospace" font-size="13">Headscale + mTLS</text>
+
+    <rect x="0" y="226" width="234" height="106" rx="14" fill="#0b1220" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="24" cy="254" r="5" fill="#34d399"/>
+    <text x="38" y="260" fill="#f8fafc" font-family="Menlo, Monaco, monospace" font-size="15" font-weight="600">cluster-2 (helper)</text>
+    <text x="20" y="290" fill="#94a3b8" font-family="Menlo, Monaco, monospace" font-size="13">auto-scaled workers</text>
+    <text x="20" y="314" fill="#34d399" font-family="Menlo, Monaco, monospace" font-size="13">SLO met · 0 lost</text>
+  </g>
+</svg>

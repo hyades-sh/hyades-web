@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#080d18"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" stroke="#1e293b" stroke-width="2"/>
+  <!-- Hyades V-shaped star cluster -->
+  <path d="M16 18 L27 33 L33 47 L42 32 L50 18" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+  <path d="M27 33 L42 32" stroke="#34d399" stroke-width="1.6" stroke-dasharray="3 3" opacity="0.7"/>
+  <circle cx="16" cy="18" r="3.6" fill="#e2e8f0"/>
+  <circle cx="27" cy="33" r="3.2" fill="#38bdf8"/>
+  <circle cx="33" cy="47" r="4.2" fill="#34d399"/>
+  <circle cx="42" cy="32" r="3.2" fill="#38bdf8"/>
+  <circle cx="50" cy="18" r="4.4" fill="#fbbf24"/>
+</svg>

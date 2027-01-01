@@ -1,0 +1,21 @@
+# Append these two blocks to ~/headscale/Caddyfile on EC2 (keep your existing mesh.hyades.sh block intact)
+# and mount ~/hyades-web/dist:/srv/hyades-web:ro in the hyades-caddy service of ~/headscale/docker-compose.yaml.
+
+www.hyades.sh {
+	redir https://hyades.sh{uri} permanent
+}
+
+hyades.sh {
+	root * /srv/hyades-web
+	encode zstd gzip
+
+	header /install.sh Content-Type "text/plain; charset=utf-8"
+	header /_astro/* Cache-Control "public, max-age=31536000, immutable"
+	header /media/* Cache-Control "public, max-age=86400"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	file_server
+}

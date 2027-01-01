@@ -1,0 +1,762 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const githubUrl = 'https://github.com/hyades-sh/constellation';
+const releasesUrl = 'https://github.com/hyades-sh/constellation/releases';
+const quickstartDemoUrl = 'https://github.com/hyades-sh/constellation/blob/main/examples/quickstart/README.md';
+const inviteRequestUrl = 'https://github.com/hyades-sh/constellation/issues/new?title=Managed+Beta+Invite+Request&body=Hi!+I%27d+like+a+beta+invite+code+for+mesh.hyades.sh.%0A%0ABroker+(Redis+Streams+%2F+RabbitMQ)%3A+%0AClusters+%2F+workload%3A+';
+
+const installCmd = 'curl -fsSL https://hyades.sh/install.sh | sh';
+
+const managedSnippet = `# 1. Sign up with your beta invite code (6-digit email verification)
+constellation signup --managed https://mesh.hyades.sh
+
+# 2. Export your one-time tenant token and install the hub
+export CONSTELLATION_TOKEN="cst_..."
+constellation --context cluster-1 init --managed https://mesh.hyades.sh
+
+# 3. Issue join tokens and connect clusters
+constellation --context cluster-1 token --name cluster-1 --out cluster-1.token
+constellation --context cluster-1 token --name cluster-2 --out cluster-2.token
+
+constellation --context cluster-1 join --token-file cluster-1.token --namespace my-app
+constellation --context cluster-2 join --token-file cluster-2.token --install-apps
+rm cluster-1.token cluster-2.token
+
+# 4. Open the live dashboard
+constellation --context cluster-1 ui`;
+
+const selfHostedSnippet = `# 1. Export a Headscale API key (policy.mode: database)
+export HEADSCALE_API_KEY="hskey-api-..."
+
+# 2. Install the hub (creates isolated tenant ACLs automatically)
+constellation --context cluster-1 init \\
+  --headscale https://headscale.example.com \\
+  --tenant acme
+
+# 3. Issue join tokens and connect clusters
+constellation --context cluster-1 token --name cluster-1 --out cluster-1.token
+constellation --context cluster-1 token --name cluster-2 --out cluster-2.token
+
+constellation --context cluster-1 join --token-file cluster-1.token --namespace my-app
+constellation --context cluster-2 join --token-file cluster-2.token --install-apps
+rm cluster-1.token cluster-2.token
+
+# 4. Open the live dashboard
+constellation --context cluster-1 ui`;
+
+const consumerYaml = `apiVersion: constellation.io/v1alpha1
+kind: Consumer
+metadata:
+  name: jobs
+spec:
+  mode: Auto          # or Observe to watch recommendations first
+  deployment: worker  # existing Deployment (no HPA/KEDA needed)
+  batchSize: 5        # any integer >= 1
+  minReplicas: 1
+  maxReplicas: 16
+  slo: 5s
+  queue:
+    type: redis       # redis or rabbitmq
+    address: redis:6379
+    stream: jobs
+    group: workers
+  remote:
+    env:
+      host: REDIS_HOST
+      port: REDIS_PORT
+      stream: STREAM`;
+
+const pillars = [
+  {
+    tag: 'LOCAL FIRST',
+    title: 'Learns real throughput from live jobs',
+    body: 'Measures actual completion intervals per worker—including heterogeneous GPU models—with no manual benchmarks or synthetic load tests. When demand drops, busy pods are protected with pod-deletion-cost so in-flight jobs finish cleanly.',
+  },
+  {
+    tag: 'OVERFLOW ONLY',
+    title: 'Spills excess jobs when a cluster fills up',
+    body: 'While a cluster keeps up on its own, nothing leaves. Once CPU, memory, GPUs, or maxReplicas saturate, only the overflow is forwarded directly agent-to-agent over mTLS—and remote helpers scale down automatically when the spike ends.',
+  },
+  {
+    tag: 'ZERO APP CHANGES',
+    title: 'Keep your queues, producers, and workers',
+    body: 'Drop a Consumer CRD next to your existing Deployment. For Redis Streams, helper clusters with --install-apps automatically copy the worker Deployment along with referenced Secrets and ConfigMaps.',
+  },
+  {
+    tag: 'HONEST TELEMETRY',
+    title: 'Live topology and real kernel hardware load',
+    body: 'Run constellation ui to inspect cross-cluster overflow arrows, peer RTT, and why overflow is active—with Kubernetes req/alloc kept cleanly separate from live /proc/stat CPU, /proc/meminfo RAM, nvidia-smi, and Jetson sysfs GPU load.',
+  },
+];
+
+const steps = [
+  {
+    num: '01',
+    name: 'Measure',
+    desc: 'Each cluster agent watches queue arrivals, backlog, and real completion intervals to learn what every worker and GPU model sustains.',
+  },
+  {
+    num: '02',
+    name: 'Scale locally',
+    desc: 'Every 5 seconds, the agent adjusts local replicas to meet your SLO while protecting active workers during graceful scale-down.',
+  },
+  {
+    num: '03',
+    name: 'Decide globally',
+    desc: 'If a cluster still cannot keep up after scaling locally, the hub picks the lowest-latency connected cluster with headroom and routes only the excess.',
+  },
+  {
+    num: '04',
+    name: 'Move safely',
+    desc: 'Agents transfer overflow messages directly over Headscale + mTLS (the hub never sees payloads) and acknowledge on the source only after the target saves them.',
+  },
+];
+
+const compareRows = [
+  {
+    label: 'Scope',
+    hpa: 'Single Kubernetes cluster',
+    lb: 'Synchronous HTTP / TCP requests',
+    cst: 'Multi-cluster asynchronous queues',
+  },
+  {
+    label: 'When traffic leaves home cluster',
+    hpa: 'Never — pods stay Pending when full',
+    lb: 'Every request (round-robin / weights)',
+    cst: 'Only the excess once home cluster saturates',
+  },
+  {
+    label: 'How routing & scaling decide',
+    hpa: 'Static thresholds or queue length rules',
+    lb: 'Weights or open connection counts',
+    cst: 'Learned worker capacity, SLO & peer RTT',
+  },
+  {
+    label: 'Heterogeneous GPU awareness',
+    hpa: 'No per-GPU-model throughput model',
+    lb: 'None',
+    cst: 'Learns throughput per GPU model live',
+  },
+  {
+    label: 'Graceful scale-down for slow jobs',
+    hpa: 'Evicts arbitrary pods unless custom-wired',
+    lb: 'Not applicable',
+    cst: 'Protects busy pods via pod-deletion-cost',
+  },
+  {
+    label: 'Remote worker missing',
+    hpa: 'Not applicable',
+    lb: 'Cannot route there',
+    cst: 'Auto-installs Deployment, Secrets & ConfigMaps (Redis)',
+  },
+];
+
+const securityItems = [
+  {
+    title: 'Direct agent-to-agent mTLS',
+    desc: 'Per-installation mTLS certificate authority encrypts all cross-cluster traffic. The hub coordinates rates only and never inspects message payloads.',
+  },
+  {
+    title: 'Isolated per-tenant Headscale ACLs',
+    desc: 'Managed tenants on mesh.hyades.sh (and API-mode self-hosted installs) get dedicated Headscale users locked strictly to tcp:7443 and tcp:7444 within their own clusters.',
+  },
+  {
+    title: 'Single-use keys & automatic cleanup',
+    desc: 'Customer tokens are stored as SHA-256 hashes, join tokens mint single-use pre-auth keys, and constellation leave automatically deletes the cluster from Headscale.',
+  },
+  {
+    title: 'Hub-down local autonomy',
+    desc: 'If the hub becomes unreachable, every connected cluster keeps observing its queues and autoscaling its local workers without interruption.',
+  },
+];
+
+const limits = [
+  {
+    title: 'Async queue workloads only',
+    desc: 'Built for Redis Streams and RabbitMQ consumers—not synchronous HTTP/REST web traffic. Kafka is not supported yet.',
+  },
+  {
+    title: 'Auto remote install is Redis Streams only',
+    desc: 'With --install-apps, Constellation auto-installs remote Deployments, Secrets, and ConfigMaps for Redis Streams. RabbitMQ requires pre-provisioned helper queues and workers.',
+  },
+  {
+    title: 'At-least-once delivery on crashes',
+    desc: 'Workers should be idempotent. A crash mid-transfer can process a message twice, and strict global FIFO ordering across clusters is not preserved.',
+  },
+  {
+    title: 'Stateless remote worker requirements',
+    desc: 'Automatic remote install supports emptyDir, Secret, and ConfigMap volumes, not persistent PVCs/hostPath or custom ServiceAccounts. Worker images must match the helper cluster architecture.',
+  },
+];
+---
+
+<Layout>
+  <!-- Top navigation -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#060911]/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
+      <a href="#" class="group flex items-center gap-2.5 text-slate-100">
+        <svg class="h-7 w-7 shrink-0" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#0b1220" stroke="#1e293b" stroke-width="2" />
+          <path d="M16 18 L27 33 L33 47 L42 32 L50 18" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M27 33 L42 32" stroke="#34d399" stroke-width="1.6" stroke-dasharray="3 3" />
+          <circle cx="16" cy="18" r="3.4" fill="#e2e8f0" />
+          <circle cx="27" cy="33" r="3.2" fill="#38bdf8" />
+          <circle cx="33" cy="47" r="4" fill="#34d399" />
+          <circle cx="42" cy="32" r="3.2" fill="#38bdf8" />
+          <circle cx="50" cy="18" r="4.2" fill="#fbbf24" />
+        </svg>
+        <div class="flex items-baseline gap-2">
+          <span class="text-base font-semibold tracking-tight text-white">hyades.sh</span>
+          <span class="hidden rounded border border-slate-700/80 bg-slate-900/90 px-1.5 py-0.5 font-mono text-[11px] text-sky-300 sm:inline-block">
+            constellation
+          </span>
+        </div>
+      </a>
+
+      <nav class="hidden items-center gap-6 text-sm text-slate-400 md:flex">
+        <a href="#how-it-works" class="transition hover:text-white">How it works</a>
+        <a href="#compare" class="transition hover:text-white">Compare</a>
+        <a href="#quickstart" class="transition hover:text-white">Quickstart</a>
+        <a href="#security" class="transition hover:text-white">Security</a>
+        <a href="#limits" class="transition hover:text-white">Limits</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <a
+          href={githubUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+        >
+          <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+            />
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a
+          href="#quickstart"
+          class="hidden rounded-lg bg-sky-400 px-3.5 py-1.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 sm:inline-block"
+        >
+          Get Started
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="relative overflow-hidden border-b border-slate-800/70">
+      <div class="bg-grid pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,white,transparent_85%)]"></div>
+
+      <div class="relative mx-auto max-w-6xl px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-22">
+        <div class="mx-auto max-w-3xl text-center">
+          <div class="mb-6 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-sky-400/25 bg-sky-400/10 px-3.5 py-1 font-mono text-xs text-sky-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            <span>Constellation by Hyades</span>
+            <span class="text-slate-500">·</span>
+            <span>Apache-2.0</span>
+            <span class="text-slate-500">·</span>
+            <span>Managed Beta at mesh.hyades.sh</span>
+          </div>
+
+          <h1 class="text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
+            Queue-aware multi-cluster autoscaling and
+            <span class="bg-gradient-to-r from-sky-300 via-cyan-200 to-emerald-300 bg-clip-text text-transparent">
+              GPU overflow
+            </span>
+            for Kubernetes.
+          </h1>
+
+          <p class="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
+            Your workers pull jobs from <strong class="font-medium text-slate-200">Redis Streams</strong> or
+            <strong class="font-medium text-slate-200">RabbitMQ</strong>. When one cluster runs out of CPU, memory, or
+            GPUs, Constellation scales locally first—then routes only the excess jobs to idle clusters over
+            <strong class="font-medium text-slate-200">Headscale + mTLS</strong>. Zero changes to your producers or workers.
+          </p>
+
+          <!-- One-liner CLI install -->
+          <div class="mx-auto mt-8 max-w-xl">
+            <div class="code-surface flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left">
+              <div class="flex min-w-0 items-center gap-2.5 overflow-x-auto font-mono text-xs sm:text-sm">
+                <span class="select-none text-emerald-400">$</span>
+                <code class="whitespace-nowrap text-slate-100">{installCmd}</code>
+              </div>
+              <button
+                type="button"
+                data-copy={installCmd}
+                class="copy-btn shrink-0 rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1 font-mono text-xs text-slate-300 transition hover:border-sky-400/50 hover:text-white"
+              >
+                Copy
+              </button>
+            </div>
+            <p class="mt-2.5 font-mono text-[11px] text-slate-500">
+              Prebuilt macOS &amp; Linux (amd64 / arm64) binaries · SHA-256 verified · Or preview immediately with
+              <code class="text-slate-300">constellation ui --demo</code>
+            </p>
+          </div>
+
+          <!-- Action buttons -->
+          <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="#quickstart"
+              class="rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
+            >
+              Read Quickstart
+            </a>
+            <a
+              href={quickstartDemoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-slate-700 bg-slate-900/90 px-5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+            >
+              3-Minute Demo
+            </a>
+            <a
+              href={inviteRequestUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-5 py-2.5 text-sm font-medium text-emerald-300 transition hover:border-emerald-400/60 hover:bg-emerald-500/15"
+            >
+              Request Managed Beta Invite
+            </a>
+          </div>
+        </div>
+
+        <!-- Live CUDA overflow GIF frame -->
+        <div class="mx-auto mt-14 max-w-5xl">
+          <div class="code-surface overflow-hidden rounded-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800/90 bg-slate-950/90 px-4 py-2.5">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-700"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-700"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-slate-700"></span>
+                <span class="ml-2 font-mono text-xs text-slate-400">constellation ui — live GPU overflow capture</span>
+              </div>
+              <span class="hidden rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300 sm:inline-block">
+                Real CUDA workload · Headscale + mTLS
+              </span>
+            </div>
+            <img
+              src="/media/live-cuda-overflow.gif"
+              alt="Live capture of Constellation UI showing a saturated local GPU cluster overflowing excess CUDA queue jobs over Headscale and mTLS to idle GPUs on a remote cluster"
+              class="block w-full bg-[#060911]"
+              loading="eager"
+            />
+          </div>
+          <p class="mt-3 text-center text-xs leading-relaxed text-slate-400 sm:text-sm">
+            Real capture from <code class="font-mono text-slate-300">constellation ui</code>: a local GPU cluster hitting
+            capacity on a CUDA workload and overflowing only the excess jobs over encrypted Headscale + mTLS to idle GPUs
+            on a helper cluster, with live kernel GPU utilization.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Core Pillars -->
+    <section class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">Why Constellation</p>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Built for bursty async queues when a single cluster hits its ceiling.
+          </h2>
+          <p class="mt-3 text-slate-400">
+            Great fit for AI/GPU inference, video/image/audio processing, OCR, and background workers across on-prem,
+            edge, and cloud clusters.
+          </p>
+        </div>
+
+        <div class="mt-10 grid gap-5 sm:grid-cols-2">
+          {pillars.map((item) => (
+            <article class="card-surface rounded-xl p-6 transition">
+              <span class="font-mono text-[11px] font-semibold tracking-wider text-sky-400">{item.tag}</span>
+              <h3 class="mt-2 text-lg font-semibold text-white">{item.title}</h3>
+              <p class="mt-2.5 text-sm leading-relaxed text-slate-400">{item.body}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works + UI Tour -->
+    <section id="how-it-works" class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">Architecture</p>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Four steps, every five seconds.
+          </h2>
+          <p class="mt-3 text-slate-400">
+            Each cluster runs a lightweight agent; one cluster runs the hub. Agents exchange overflow messages directly
+            over Headscale + mTLS—never through the hub.
+          </p>
+        </div>
+
+        <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((s) => (
+            <div class="card-surface rounded-xl p-5">
+              <div class="font-mono text-xs font-semibold text-emerald-400">{s.num}</div>
+              <h3 class="mt-2 text-base font-semibold text-white">{s.name}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-400">{s.desc}</p>
+            </div>
+          ))}
+        </div>
+
+        <!-- Interactive UI tour GIF -->
+        <div class="mt-12 grid items-center gap-8 lg:grid-cols-12">
+          <div class="lg:col-span-5">
+            <span class="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-xs text-slate-300">
+              constellation ui --demo
+            </span>
+            <h3 class="mt-3 text-xl font-bold text-white sm:text-2xl">
+              See every cluster, route, and node at a glance.
+            </h3>
+            <p class="mt-3 text-sm leading-relaxed text-slate-400">
+              The embedded read-only Web UI runs locally over a port-forward with zero external dependencies. Inspect
+              drag-and-drop topology, concrete overflow reasons, throughput sparklines, and real kernel CPU/RAM/GPU load
+              next to Kubernetes requests.
+            </p>
+            <ul class="mt-5 space-y-2.5 text-sm text-slate-300">
+              <li class="flex items-start gap-2.5">
+                <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400"></span>
+                <span><strong>Live Topology:</strong> Drag-and-drop clusters, dynamic overflow flow arrows, and measured RTT.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400"></span>
+                <span><strong>Zero-risk preview:</strong> Start with <code class="font-mono text-xs text-sky-300">mode: Observe</code> on any cluster before enabling automatic scaling.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"></span>
+                <span><strong>Optional proactive forecasting:</strong> Pair with the optional TimesFM forecaster to pre-warm remote helpers before spikes land.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="lg:col-span-7">
+            <div class="code-surface overflow-hidden rounded-2xl">
+              <div class="flex items-center justify-between border-b border-slate-800/90 bg-slate-950/90 px-4 py-2">
+                <span class="font-mono text-xs text-slate-400">http://127.0.0.1:7445</span>
+                <span class="font-mono text-[11px] text-slate-500">Embedded read-only UI</span>
+              </div>
+              <img
+                src="/media/ui-tour.gif"
+                alt="Interactive Constellation UI preview showing drag-and-drop multi-cluster topology, live flow arrows, sparklines, and per-node GPU allocation versus kernel load"
+                class="block w-full bg-[#060911]"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comparison Table -->
+    <section id="compare" class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">Comparison</p>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            How it compares to HPA / KEDA and load balancers
+          </h2>
+          <p class="mt-3 text-slate-400">
+            HPA and KEDA scale inside one cluster. Load balancers spread synchronous requests blindly. Constellation
+            combines queue-aware scaling with overflow-only multi-cluster routing.
+          </p>
+        </div>
+
+        <div class="mt-8 overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full min-w-[680px] border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-900/90 text-xs uppercase tracking-wider text-slate-400">
+                <th class="px-5 py-3.5 font-semibold">Capability</th>
+                <th class="px-5 py-3.5 font-semibold">HPA / KEDA</th>
+                <th class="px-5 py-3.5 font-semibold">Load Balancer</th>
+                <th class="bg-sky-400/10 px-5 py-3.5 font-semibold text-sky-300">Constellation</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80 bg-[#090e1a]/90">
+              {compareRows.map((row) => (
+                <tr>
+                  <td class="px-5 py-3.5 font-medium text-slate-200">{row.label}</td>
+                  <td class="px-5 py-3.5 text-slate-400">{row.hpa}</td>
+                  <td class="px-5 py-3.5 text-slate-400">{row.lb}</td>
+                  <td class="bg-sky-400/[0.04] px-5 py-3.5 font-medium text-slate-100">{row.cst}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quickstart -->
+    <section id="quickstart" class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div class="max-w-2xl">
+            <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">Quickstart</p>
+            <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              Connect two clusters in minutes.
+            </h2>
+            <p class="mt-3 text-slate-400">
+              Use the managed multi-tenant control plane at <code class="font-mono text-sky-300">mesh.hyades.sh</code>
+              (zero Headscale setup) or point directly at your own self-hosted Headscale server.
+            </p>
+          </div>
+
+          <div class="inline-flex rounded-lg border border-slate-800 bg-slate-900/90 p-1 font-mono text-xs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-tab="managed"
+              class="qs-tab rounded-md bg-sky-400 px-3.5 py-1.5 font-semibold text-slate-950 transition"
+            >
+              Managed (mesh.hyades.sh)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-tab="selfhosted"
+              class="qs-tab rounded-md px-3.5 py-1.5 font-medium text-slate-400 transition hover:text-white"
+            >
+              Self-Hosted Headscale
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-8 grid gap-6 lg:grid-cols-12">
+          <!-- CLI commands -->
+          <div class="lg:col-span-7">
+            <div class="code-surface overflow-hidden rounded-xl">
+              <div class="flex items-center justify-between border-b border-slate-800 bg-slate-950/80 px-4 py-2.5">
+                <span id="qs-filename" class="font-mono text-xs text-slate-400">terminal — managed control plane</span>
+                <button
+                  type="button"
+                  id="qs-copy-btn"
+                  data-copy={managedSnippet}
+                  class="copy-btn rounded border border-slate-700 bg-slate-800 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 transition hover:border-sky-400/50 hover:text-white"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre
+                id="qs-managed"
+                class="overflow-x-auto p-5 font-mono text-xs leading-6 text-slate-200 sm:text-[13px]"
+              ><code>{managedSnippet}</code></pre>
+              <pre
+                id="qs-selfhosted"
+                class="hidden overflow-x-auto p-5 font-mono text-xs leading-6 text-slate-200 sm:text-[13px]"
+              ><code>{selfHostedSnippet}</code></pre>
+            </div>
+            <p class="mt-3 text-xs text-slate-400">
+              Container images pull automatically from
+              <code class="font-mono text-slate-300">ghcr.io/hyades-sh/constellation:latest</code> (multi-arch
+              <code class="font-mono text-slate-300">linux/amd64</code> &amp;
+              <code class="font-mono text-slate-300">linux/arm64</code>). Need a sandbox first? Try the
+              <a
+                href={quickstartDemoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-sky-400 underline decoration-sky-400/40 underline-offset-4 hover:text-sky-300"
+              >
+                3-minute quickstart demo
+              </a>.
+            </p>
+          </div>
+
+          <!-- Consumer CRD YAML -->
+          <div class="lg:col-span-5">
+            <div class="code-surface overflow-hidden rounded-xl">
+              <div class="flex items-center justify-between border-b border-slate-800 bg-slate-950/80 px-4 py-2.5">
+                <span class="font-mono text-xs text-slate-400">consumer.yaml</span>
+                <button
+                  type="button"
+                  data-copy={consumerYaml}
+                  class="copy-btn rounded border border-slate-700 bg-slate-800 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 transition hover:border-sky-400/50 hover:text-white"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="overflow-x-auto p-5 font-mono text-xs leading-6 text-slate-200 sm:text-[13px]"><code>{consumerYaml}</code></pre>
+            </div>
+            <p class="mt-3 text-xs text-slate-400">
+              Apply in your home namespace with
+              <code class="font-mono text-slate-300">kubectl apply -f consumer.yaml</code>. Remove static
+              <code class="font-mono text-slate-300">replicas</code>, HPA, or KEDA from the target Deployment.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security -->
+    <section id="security" class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-emerald-400">Security &amp; Isolation</p>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Zero-trust mesh with tenant-locked ACLs.
+          </h2>
+          <p class="mt-3 text-slate-400">
+            Designed so clusters in different networks, clouds, or offices connect securely without exposing public
+            broker ports.
+          </p>
+        </div>
+
+        <div class="mt-10 grid gap-5 sm:grid-cols-2">
+          {securityItems.map((item) => (
+            <div class="card-surface rounded-xl p-6">
+              <h3 class="text-base font-semibold text-white">{item.title}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-400">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest Current Limits -->
+    <section id="limits" class="border-b border-slate-800/70 py-16 sm:py-24">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6">
+        <div class="max-w-2xl">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-amber-400">Upfront Trade-offs</p>
+          <h2 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Current limits — before you test in staging.
+          </h2>
+          <p class="mt-3 text-slate-400">
+            We'd rather tell you where Constellation does not fit right up front so you don't waste an afternoon.
+          </p>
+        </div>
+
+        <div class="mt-10 grid gap-4 sm:grid-cols-2">
+          {limits.map((lim) => (
+            <div class="rounded-xl border border-amber-500/20 bg-amber-500/[0.04] p-5">
+              <h3 class="font-mono text-sm font-semibold text-amber-200">{lim.title}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-400">{lim.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="py-16 sm:py-24">
+      <div class="mx-auto max-w-4xl px-4 text-center sm:px-6">
+        <div class="code-surface rounded-2xl p-8 sm:p-12">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">Open Source · Invite-Only Managed Beta</p>
+          <h2 class="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            Stop letting idle GPUs sit on one cluster while another falls behind.
+          </h2>
+          <p class="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
+            Self-host Constellation under Apache-2.0 today, or grab an invite code for the managed control plane at
+            <code class="font-mono text-sky-300">https://mesh.hyades.sh</code>.
+          </p>
+
+          <div class="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href={inviteRequestUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg bg-sky-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
+            >
+              Request Managed Beta Invite
+            </a>
+            <a
+              href={githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+            >
+              Explore on GitHub
+            </a>
+            <a
+              href={releasesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg border border-slate-800 px-5 py-2.5 text-sm font-medium text-slate-400 transition hover:border-slate-600 hover:text-slate-200"
+            >
+              Download Releases
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 py-10">
+    <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
+      <div class="flex items-center gap-2 font-mono">
+        <span class="text-slate-300">hyades.sh</span>
+        <span>·</span>
+        <span>Constellation (Apache-2.0)</span>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-5">
+        <a href={githubUrl} target="_blank" rel="noopener noreferrer" class="transition hover:text-slate-200">GitHub</a>
+        <a href={releasesUrl} target="_blank" rel="noopener noreferrer" class="transition hover:text-slate-200">Releases</a>
+        <a href="/install.sh" class="font-mono transition hover:text-slate-200">/install.sh</a>
+        <a href={quickstartDemoUrl} target="_blank" rel="noopener noreferrer" class="transition hover:text-slate-200">Quickstart Demo</a>
+        <span class="font-mono text-slate-600">mesh.hyades.sh</span>
+      </div>
+    </div>
+  </footer>
+
+  <script is:inline>
+    // Copy-to-clipboard buttons
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy');
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          btn.classList.add('border-emerald-400/60', 'text-emerald-300');
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove('border-emerald-400/60', 'text-emerald-300');
+          }, 1600);
+        } catch (_) {}
+      });
+    });
+
+    // Managed vs Self-Hosted quickstart tabs
+    const tabs = document.querySelectorAll('.qs-tab');
+    const managedPre = document.getElementById('qs-managed');
+    const selfPre = document.getElementById('qs-selfhosted');
+    const fileLabel = document.getElementById('qs-filename');
+    const copyBtn = document.getElementById('qs-copy-btn');
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+        tabs.forEach((t) => {
+          const active = t.getAttribute('data-tab') === target;
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+          t.classList.toggle('bg-sky-400', active);
+          t.classList.toggle('text-slate-950', active);
+          t.classList.toggle('font-semibold', active);
+          t.classList.toggle('text-slate-400', !active);
+          t.classList.toggle('font-medium', !active);
+        });
+        if (target === 'managed') {
+          managedPre?.classList.remove('hidden');
+          selfPre?.classList.add('hidden');
+          if (fileLabel) fileLabel.textContent = 'terminal — managed control plane';
+          if (copyBtn && managedPre) copyBtn.setAttribute('data-copy', managedPre.textContent || '');
+        } else {
+          managedPre?.classList.add('hidden');
+          selfPre?.classList.remove('hidden');
+          if (fileLabel) fileLabel.textContent = 'terminal — self-hosted headscale';
+          if (copyBtn && selfPre) copyBtn.setAttribute('data-copy', selfPre.textContent || '');
+        }
+      });
+    });
+  </script>
+</Layout>
