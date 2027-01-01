@@ -1,0 +1,123 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'web-ui', label: 'Embedded Web UI (constellation ui)' },
+  { id: 'what-you-see', label: 'Topology, flows & overflow reasons' },
+  { id: 'kernel-telemetry', label: 'Real kernel hardware telemetry' },
+  { id: 'gpu-runtime-class', label: 'NVIDIA GPU runtimeClassName' },
+  { id: 'cli-views', label: 'CLI inspection (clusters & apps)' },
+];
+---
+
+<DocsLayout
+  title="Web UI & Hardware Telemetry"
+  description="Inspect live multi-cluster topology, overflow explanations, throughput sparklines, and real Linux kernel CPU, RAM, and GPU load with constellation ui, clusters, and apps."
+  section="Core Capabilities"
+  headings={headings}
+>
+  <h2 id="web-ui">Embedded Web UI (<code>constellation ui</code>)</h2>
+  <p>
+    Constellation ships a zero-dependency, read-only web dashboard embedded directly inside the hub binary. Launch it
+    over an authenticated Kubernetes port-forward with one command:
+  </p>
+  <pre><code>constellation --context cluster-1 ui</code></pre>
+  <p>
+    By default, it binds locally to <code>http://127.0.0.1:7445</code> and opens your browser automatically. Useful
+    flags:
+  </p>
+  <ul>
+    <li><code>--demo</code>: Serve a live interactive preview with simulated multi-cluster GPU &amp; queue traffic — no Kubernetes cluster required.</li>
+    <li><code>--listen 127.0.0.1:8080</code>: Choose a custom local bind address and port.</li>
+    <li><code>--no-open</code>: Do not automatically launch a browser window.</li>
+    <li><code>--namespace</code>: Hub namespace if you installed outside <code>constellation-system</code>.</li>
+  </ul>
+
+  <div class="not-prose my-6 overflow-hidden rounded-xl border border-slate-800 bg-[#060911]">
+    <img
+      src="/media/ui-tour.gif"
+      alt="Constellation embedded Web UI showing interactive drag-and-drop cluster topology, live flow arrows, sparklines, and per-node GPU telemetry"
+      class="block w-full"
+      loading="lazy"
+    />
+  </div>
+
+  <h2 id="what-you-see">Topology, flows &amp; overflow reasons</h2>
+  <ul>
+    <li>
+      <strong>Live Cluster Topology:</strong> Drag-and-drop cluster cards connected by dynamic Bezier overflow arrows
+      showing active message transfer rates (<code>msg/s</code>) and measured peer round-trip times (<code>RTT</code>).
+    </li>
+    <li>
+      <strong>Transparent overflow explanations:</strong> Whenever work leaves a cluster, the UI prints the exact
+      quantitative reason (for example <code>0 fits</code> due to exhausted GPUs or CPU, incoming rate vs learned
+      capacity, and SLO headroom).
+    </li>
+    <li>
+      <strong>Applications &amp; throughput sparklines:</strong> Incoming, completed, and forwarded rates per app,
+      replica placements across clusters, and broker type (Redis Streams / RabbitMQ).
+    </li>
+  </ul>
+
+  <h2 id="kernel-telemetry">Real kernel hardware telemetry</h2>
+  <p>
+    Kubernetes resource requests (<code>req / alloc</code>) only tell you what pods reserved — not whether your CPUs or
+    GPUs are actually busy. Constellation separates Kubernetes allocations cleanly from real Linux kernel utilization
+    collected by the <code>constellation-profiler</code> DaemonSet:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>Source</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>CPU utilization (%)</strong></td>
+          <td><code>/proc/stat</code></td>
+          <td>Real node-wide kernel CPU load computed across sampling intervals.</td>
+        </tr>
+        <tr>
+          <td><strong>Memory utilization (%)</strong></td>
+          <td><code>/proc/meminfo</code></td>
+          <td>Real used RAM vs total node memory alongside K8s memory requests.</td>
+        </tr>
+        <tr>
+          <td><strong>Desktop / Server NVIDIA GPU (%)</strong></td>
+          <td><code>nvidia-smi</code></td>
+          <td>Background 5-second rolling ring buffer (500 ms ticks × 10 samples) to smooth bursty CUDA kernels.</td>
+        </tr>
+        <tr>
+          <td><strong>NVIDIA Jetson GPU (%)</strong></td>
+          <td><code>/sys/devices/**/gpu.0/load</code></td>
+          <td>Supports both JetPack 5 and JetPack 6 sysfs paths with 5-second rolling averaging.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="gpu-runtime-class">NVIDIA GPU <code>runtimeClassName</code></h2>
+  <p>
+    On desktop or server Kubernetes nodes where the NVIDIA container runtime is configured as a
+    <code>RuntimeClass</code> (for example <code>nvidia</code> on k3s or kubeadm) rather than the cluster default,
+    pass <code>--gpu-runtime-class nvidia</code> during <code>constellation join</code> so
+    <code>constellation-profiler</code> can query <code>nvidia-smi</code>:
+  </p>
+  <pre><code>constellation --context gpu-cluster join \
+  --token-file gpu-cluster.token \
+  --namespace my-app \
+  --gpu-runtime-class nvidia</code></pre>
+
+  <h2 id="cli-views">CLI inspection (<code>clusters</code> &amp; <code>apps</code>)</h2>
+  <p>For quick terminal checks or scripts, query the hub directly through your kubeconfig:</p>
+  <pre><code>constellation --context cluster-1 clusters
+constellation --context cluster-1 apps</code></pre>
+  <p>
+    <code>clusters</code> lists every connected cluster, its free CPU/RAM/GPU capacity, and pairwise RTT matrix.
+    <code>apps</code> lists every managed application, its home cluster, learned capacity, incoming/completed/forwarded
+    rates, and helper clusters currently serving overflow.
+  </p>
+</DocsLayout>

@@ -1,0 +1,117 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { docsNav } from '../../data/docsNav';
+
+const headings = [
+  { id: 'overview', label: 'What Constellation does' },
+  { id: 'control-loop', label: 'The 5-second control loop' },
+  { id: 'components', label: 'Cluster components' },
+  { id: 'when-it-fits', label: 'When it helps (and when it does not)' },
+  { id: 'explore', label: 'Explore the docs' },
+];
+---
+
+<DocsLayout
+  title="Introduction & Architecture"
+  description="Queue-aware multi-cluster autoscaling and overflow routing for Kubernetes. Scale workers locally first, then spill only the excess jobs to idle clusters over Headscale + mTLS."
+  section="Getting Started"
+  headings={headings}
+>
+  <h2 id="overview">What Constellation does</h2>
+  <p>
+    <strong>Constellation</strong> (by Hyades) is an open-source Kubernetes autoscaler and multi-cluster overflow
+    router for asynchronous queue consumers running on <strong>Redis Streams</strong> or <strong>RabbitMQ</strong>.
+  </p>
+  <p>
+    Single-cluster autoscalers like HPA and KEDA work well until a cluster runs out of CPU, memory, GPUs, or hits
+    <code>maxReplicas</code>. Constellation solves the next step without touching your producers or worker code:
+  </p>
+  <ul>
+    <li><strong>Scale locally first:</strong> Learns each worker's real sustained throughput directly from live job completions (including heterogeneous GPU models) and scales local replicas to meet your <code>slo</code>.</li>
+    <li><strong>Spill only the excess:</strong> Nothing leaves the home cluster while it can keep up. When it saturates, only the overflow messages move directly agent-to-agent over encrypted mTLS to idle helper clusters.</li>
+    <li><strong>Clean return to idle:</strong> Protects busy pods during scale-down (<code>pod-deletion-cost</code>) and scales auto-installed remote helper deployments down to zero after 10 minutes of idleness.</li>
+    <li><strong>Hub-down autonomy:</strong> If the hub becomes unreachable, routers finish gracefully and every cluster keeps autoscaling locally on its own.</li>
+  </ul>
+
+  <h2 id="control-loop">The 5-second control loop</h2>
+  <ol>
+    <li>
+      <strong>Measure (every 1s, evaluated every 5s):</strong> The agent in each cluster observes queue arrivals,
+      backlog, and real intervals between job completions. A lightweight profiler DaemonSet measures Linux kernel
+      hardware utilization (<code>/proc/stat</code>, <code>/proc/meminfo</code>, <code>nvidia-smi</code>, Jetson sysfs)
+      and pod cgroup CPU.
+    </li>
+    <li>
+      <strong>Scale locally:</strong> Every 5 seconds, the agent combines learned capacity, an SLO-aware drain floor
+      (<code>max(60s, 0.9 × SLO)</code>), and node placement planning to adjust local replicas between
+      <code>minReplicas</code> and <code>maxReplicas</code>.
+    </li>
+    <li>
+      <strong>Decide globally:</strong> Every 5 seconds (<code>--round=5s</code>), agents report arrival rate,
+      backlog, measured capacity, free node headroom, and peer RTT to the hub. Applications with the tightest SLO are
+      prioritized first; clusters too far away or too slow for the SLO are skipped.
+    </li>
+    <li>
+      <strong>Move safely:</strong> Agents forward overflow messages directly to the target cluster's agent over
+      Headscale + mTLS (port <code>7443</code>). The hub never inspects message payloads. A message is acknowledged on
+      the source queue only after the target cluster has saved it.
+    </li>
+  </ol>
+
+  <h2 id="components">Cluster components</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Component</th>
+          <th>Where it runs</th>
+          <th>Role</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>constellation-hub</code></td>
+          <td>One hub cluster (<code>init</code>)</td>
+          <td>Global 5 s overflow coordinator + embedded read-only Web UI (port <code>7445</code>) and agent gRPC server (port <code>7444</code>). Never sees queue payloads.</td>
+        </tr>
+        <tr>
+          <td><code>constellation-agent</code></td>
+          <td>Every joined cluster (<code>join</code>)</td>
+          <td>Observes <code>Consumer</code> CRDs in its namespace, learns worker throughput, scales Deployments in <code>Auto</code> mode, routes/receives overflow over mTLS (port <code>7443</code>), and optionally auto-installs remote apps.</td>
+        </tr>
+        <tr>
+          <td><code>constellation-profiler</code></td>
+          <td>DaemonSet on worker nodes</td>
+          <td>Reads cgroup CPU counters and real kernel CPU/RAM/GPU load (<code>/proc/stat</code>, <code>/proc/meminfo</code>, <code>nvidia-smi</code>, Jetson sysfs) for placement planning and live telemetry.</td>
+        </tr>
+        <tr>
+          <td><code>constellation-redis</code></td>
+          <td>Helper clusters (<code>join</code>)</td>
+          <td>Lightweight receiving Redis Stream queue for remote overflow jobs, backed by a PVC when a default or configured StorageClass exists.</td>
+        </tr>
+        <tr>
+          <td>Tailscale / Headscale sidecar</td>
+          <td>Next to hub &amp; agents</td>
+          <td>Userspace encrypted mesh transport over outbound HTTPS (port 443) — no public cluster ingress or firewall holes needed.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="when-it-fits">When it helps (and when it does not)</h2>
+  <ul>
+    <li><strong>Great fit:</strong> Bursty asynchronous workloads — AI/GPU inference, video/image/audio processing, OCR, document pipelines, background workers — where one cluster fills up while another cluster (on-prem, edge, or cloud) sits idle.</li>
+    <li><strong>No gain:</strong> Every cluster always keeps up alone, or all connected clusters saturate at the exact same time.</li>
+    <li><strong>Not for:</strong> Synchronous HTTP/REST request-response traffic where a user is waiting on a direct API response.</li>
+  </ul>
+
+  <h2 id="explore">Explore the docs</h2>
+  <div class="not-prose mt-4 grid gap-3 sm:grid-cols-2">
+    {docsNav.flatMap((g) => g.items).filter((i) => i.href !== '/docs').map((item) => (
+      <a href={item.href} class="card-surface block rounded-xl p-4 no-underline transition hover:border-sky-400/40">
+        <div class="text-sm font-semibold text-white">{item.title}</div>
+        <div class="mt-1 text-xs leading-relaxed text-slate-400">{item.description}</div>
+      </a>
+    ))}
+  </div>
+</DocsLayout>

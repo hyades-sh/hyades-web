@@ -1,0 +1,248 @@
+---
+import Layout from './Layout.astro';
+import { docsNav, getPrevNext } from '../data/docsNav';
+
+export interface TocHeading {
+  id: string;
+  label: string;
+}
+
+interface Props {
+  title: string;
+  description: string;
+  section: string;
+  headings?: TocHeading[];
+}
+
+const { title, description, section, headings = [] } = Astro.props;
+const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/docs';
+const canonical = `https://hyades.sh${currentPath}`;
+const { prev, next } = getPrevNext(currentPath);
+const githubUrl = 'https://github.com/hyades-sh/constellation';
+---
+
+<Layout title={`${title} — Hyades Docs`} description={description} canonical={canonical}>
+  <!-- Sticky Top Bar -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#060911]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-4">
+        <a href="/" class="flex items-center gap-2.5 text-slate-100">
+          <svg class="h-7 w-7 shrink-0" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#0b1220" stroke="#1e293b" stroke-width="2" />
+            <path d="M16 18 L27 33 L33 47 L42 32 L50 18" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M27 33 L42 32" stroke="#34d399" stroke-width="1.6" stroke-dasharray="3 3" />
+            <circle cx="16" cy="18" r="3.4" fill="#e2e8f0" />
+            <circle cx="27" cy="33" r="3.2" fill="#38bdf8" />
+            <circle cx="33" cy="47" r="4" fill="#34d399" />
+            <circle cx="42" cy="32" r="3.2" fill="#38bdf8" />
+            <circle cx="50" cy="18" r="4.2" fill="#fbbf24" />
+          </svg>
+          <span class="text-base font-semibold tracking-tight text-white">hyades.sh</span>
+        </a>
+        <span class="text-slate-700">/</span>
+        <a href="/docs" class="rounded border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 font-mono text-xs text-sky-300">
+          docs
+        </a>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="/" class="hidden text-sm text-slate-400 transition hover:text-white sm:inline">Home</a>
+        <a href="/docs/quickstart" class="hidden text-sm text-slate-400 transition hover:text-white sm:inline">Quickstart</a>
+        <a href="/docs/cli-reference" class="hidden text-sm text-slate-400 transition hover:text-white md:inline">CLI</a>
+        <a
+          href={githubUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:text-white sm:text-sm"
+        >
+          GitHub
+        </a>
+      </div>
+    </div>
+
+    <!-- Mobile docs navigation bar -->
+    <div class="border-t border-slate-800/70 px-4 py-2 lg:hidden">
+      <details class="group">
+        <summary class="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-slate-300">
+          <span>
+            <span class="text-slate-500">{section} /</span> {title}
+          </span>
+          <span class="font-mono text-sky-400 group-open:hidden">Menu +</span>
+          <span class="hidden font-mono text-sky-400 group-open:inline">Close -</span>
+        </summary>
+        <nav class="mt-3 space-y-4 border-t border-slate-800/80 pb-2 pt-3">
+          {docsNav.map((group) => (
+            <div>
+              <div class="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {group.label}
+              </div>
+              <ul class="space-y-1">
+                {group.items.map((item) => {
+                  const active = currentPath === item.href;
+                  return (
+                    <li>
+                      <a
+                        href={item.href}
+                        aria-current={active ? 'page' : undefined}
+                        class={`block rounded-md px-2.5 py-1.5 text-sm ${
+                          active
+                            ? 'bg-sky-400/15 font-medium text-sky-300'
+                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
+                        }`}
+                      >
+                        {item.title}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <div class="mx-auto flex max-w-7xl px-4 sm:px-6">
+    <!-- Left Sidebar (Desktop) -->
+    <aside class="sticky top-[57px] hidden h-[calc(100vh-57px)] w-64 shrink-0 overflow-y-auto border-r border-slate-800/70 py-8 pr-6 lg:block">
+      <nav aria-label="Documentation navigation" class="space-y-7">
+        {docsNav.map((group) => (
+          <div>
+            <div class="mb-2.5 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              {group.label}
+            </div>
+            <ul class="space-y-1">
+              {group.items.map((item) => {
+                const active = currentPath === item.href;
+                return (
+                  <li>
+                    <a
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      class={`block rounded-lg px-2.5 py-1.5 text-sm transition ${
+                        active
+                          ? 'bg-sky-400/12 font-medium text-sky-300 ring-1 ring-inset ring-sky-400/25'
+                          : 'text-slate-400 hover:bg-slate-900/80 hover:text-slate-100'
+                      }`}
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </aside>
+
+    <!-- Main Document Content -->
+    <main class="min-w-0 flex-1 py-8 lg:px-10 lg:py-10">
+      <article class="mx-auto max-w-3xl">
+        <div class="mb-8 border-b border-slate-800/80 pb-6">
+          <p class="font-mono text-xs font-semibold uppercase tracking-widest text-sky-400">{section}</p>
+          <h1 class="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">{title}</h1>
+          <p class="mt-3 text-base leading-relaxed text-slate-400">{description}</p>
+        </div>
+
+        <div class="docs-prose">
+          <slot />
+        </div>
+
+        <!-- Previous / Next Navigation -->
+        <nav
+          aria-label="Pagination"
+          class="mt-14 grid gap-4 border-t border-slate-800/80 pt-8 sm:grid-cols-2"
+        >
+          {prev ? (
+            <a
+              href={prev.href}
+              class="card-surface group rounded-xl p-4 transition hover:border-sky-400/40"
+            >
+              <div class="font-mono text-[11px] uppercase tracking-wider text-slate-500">Previous</div>
+              <div class="mt-1 text-sm font-semibold text-slate-200 group-hover:text-sky-300">
+                ← {prev.title}
+              </div>
+            </a>
+          ) : (
+            <div></div>
+          )}
+
+          {next ? (
+            <a
+              href={next.href}
+              class="card-surface group rounded-xl p-4 text-right transition hover:border-sky-400/40"
+            >
+              <div class="font-mono text-[11px] uppercase tracking-wider text-slate-500">Next</div>
+              <div class="mt-1 text-sm font-semibold text-slate-200 group-hover:text-sky-300">
+                {next.title} →
+              </div>
+            </a>
+          ) : (
+            <div></div>
+          )}
+        </nav>
+      </article>
+    </main>
+
+    <!-- Right On-This-Page TOC (XL Desktop) -->
+    {headings.length > 0 && (
+      <aside class="sticky top-[57px] hidden h-[calc(100vh-57px)] w-56 shrink-0 overflow-y-auto py-10 pl-4 xl:block">
+        <div class="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          On this page
+        </div>
+        <ul class="mt-3 space-y-2 border-l border-slate-800 pl-3 text-xs">
+          {headings.map((h) => (
+            <li>
+              <a href={`#${h.id}`} class="block text-slate-400 transition hover:text-sky-300">
+                {h.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
+  </div>
+
+  <footer class="mt-12 border-t border-slate-800/80 py-8">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-slate-500 sm:flex-row sm:px-6">
+      <span class="font-mono">hyades.sh · Constellation Documentation (Apache-2.0)</span>
+      <div class="flex items-center gap-5">
+        <a href="/" class="hover:text-slate-200">Home</a>
+        <a href={githubUrl} target="_blank" rel="noopener noreferrer" class="hover:text-slate-200">GitHub</a>
+        <a href="/install.sh" class="font-mono hover:text-slate-200">/install.sh</a>
+      </div>
+    </div>
+  </footer>
+
+  <script is:inline>
+    // Attach a copy button to every documentation code block automatically
+    document.querySelectorAll('.docs-prose pre').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('code-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'code-wrap relative group my-5';
+      pre.parentNode?.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Copy';
+      btn.className =
+        'absolute right-2.5 top-2.5 rounded border border-slate-700 bg-slate-900/90 px-2 py-0.5 font-mono text-[11px] text-slate-300 opacity-80 transition hover:border-sky-400/60 hover:text-white group-hover:opacity-100';
+      btn.addEventListener('click', async () => {
+        const code = pre.querySelector('code')?.textContent ?? pre.textContent ?? '';
+        try {
+          await navigator.clipboard.writeText(code.trimEnd());
+          btn.textContent = 'Copied';
+          btn.classList.add('border-emerald-400/60', 'text-emerald-300');
+          setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.classList.remove('border-emerald-400/60', 'text-emerald-300');
+          }, 1500);
+        } catch (_) {}
+      });
+      wrap.appendChild(btn);
+    });
+  </script>
+</Layout>

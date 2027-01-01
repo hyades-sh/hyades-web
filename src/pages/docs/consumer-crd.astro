@@ -1,0 +1,214 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'overview', label: 'Resource overview' },
+  { id: 'spec-fields', label: 'spec fields' },
+  { id: 'queue-fields', label: 'spec.queue fields' },
+  { id: 'remote-fields', label: 'spec.remote fields' },
+  { id: 'status-fields', label: 'Key status fields' },
+  { id: 'validation', label: 'CRD validation rules' },
+];
+---
+
+<DocsLayout
+  title="Consumer CRD Reference"
+  description="Complete API reference for constellation.io/v1alpha1 Consumer: spec, queue, remote installation, status metrics, and OpenAPI validation rules."
+  section="Reference"
+  headings={headings}
+>
+  <h2 id="overview">Resource overview</h2>
+  <p>
+    <code>Consumer</code> (<code>consumers.constellation.io</code>, API version <code>constellation.io/v1alpha1</code>,
+    namespaced) attaches Constellation to one existing worker <code>Deployment</code> and one queue.
+  </p>
+  <pre><code>kubectl -n my-app get consumers.constellation.io
+kubectl -n my-app get consumer orders -o yaml</code></pre>
+  <p>
+    Default printer columns show <code>MODE</code>, <code>PHASE</code>, <code>READY</code>, <code>SUGGESTED</code>,
+    <code>SOURCE</code>, <code>CAPACITY</code>, <code>PROFILE</code>, <code>FORECAST</code>, <code>NEXT</code>,
+    <code>PLAN</code>, and <code>UPDATED</code>.
+  </p>
+
+  <h2 id="spec-fields"><code>spec</code> fields</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type / Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>mode</code></td>
+          <td><code>Observe</code> | <code>Auto</code> (default: <code>Observe</code>)</td>
+          <td><code>Observe</code> reports recommendations without modifying replicas. <code>Auto</code> scales the target Deployment automatically between <code>minReplicas</code> and <code>maxReplicas</code>.</td>
+        </tr>
+        <tr>
+          <td><code>deployment</code></td>
+          <td><code>string</code> (required)</td>
+          <td>Name of the worker Deployment in the same namespace. Omit static <code>replicas</code> and do not attach HPA/KEDA when using <code>Auto</code>.</td>
+        </tr>
+        <tr>
+          <td><code>batchSize</code></td>
+          <td><code>integer &gt;= 1</code> (required for <code>Stream</code>)</td>
+          <td>Number of messages each worker reads per batch. Supports any positive integer.</td>
+        </tr>
+        <tr>
+          <td><code>minReplicas</code></td>
+          <td><code>integer &gt;= 1</code> (default: <code>1</code>)</td>
+          <td>Minimum worker replicas maintained by <code>Auto</code> mode.</td>
+        </tr>
+        <tr>
+          <td><code>maxReplicas</code></td>
+          <td><code>integer &gt;= 1</code> (default: <code>8</code>)</td>
+          <td>Maximum local worker replicas in this cluster (any integer <code>&gt;= minReplicas</code>).</td>
+        </tr>
+        <tr>
+          <td><code>slo</code></td>
+          <td>duration (default: <code>2s</code>)</td>
+          <td>Target end-to-end time from queue entry to completion (pattern: <code>^[1-9][0-9]*(ms|s|m)$</code>, e.g. <code>500ms</code>, <code>5s</code>, <code>2m</code>).</td>
+        </tr>
+        <tr>
+          <td><code>exclusiveJetsonGPU</code></td>
+          <td><code>boolean</code> (default: <code>false</code>)</td>
+          <td>Enable Jetson <code>/sys/devices/gpu.0/load</code> busy-time accounting for exclusive Jetson GPU workloads.</td>
+        </tr>
+        <tr>
+          <td><code>forward.address</code></td>
+          <td><code>string</code> (optional)</td>
+          <td>Manual target agent address (<code>HOST:7443</code>) when forwarding without a hub. Ignored when connected to a hub.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="queue-fields"><code>spec.queue</code> fields</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Broker</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>type</code></td>
+          <td>Both (required)</td>
+          <td><code>redis</code> or <code>rabbitmq</code>.</td>
+        </tr>
+        <tr>
+          <td><code>address</code></td>
+          <td>Both (required)</td>
+          <td>Redis <code>host:port</code>, or RabbitMQ Management HTTP API <code>host:port</code> (e.g. <code>15671</code> TLS / <code>15672</code> plain).</td>
+        </tr>
+        <tr>
+          <td><code>stream</code></td>
+          <td>Redis (required)</td>
+          <td>Redis Stream key name.</td>
+        </tr>
+        <tr>
+          <td><code>group</code></td>
+          <td>Redis (required)</td>
+          <td>Redis Stream consumer group name (must use explicit <code>XACK</code>).</td>
+        </tr>
+        <tr>
+          <td><code>dedicatedDeployment</code></td>
+          <td>Redis (optional)</td>
+          <td>Single-pod Redis Deployment dedicated exclusively to this app (enables Redis CPU budget profiling).</td>
+        </tr>
+        <tr>
+          <td><code>name</code></td>
+          <td>RabbitMQ (required)</td>
+          <td>RabbitMQ queue name.</td>
+        </tr>
+        <tr>
+          <td><code>vhost</code></td>
+          <td>RabbitMQ (optional)</td>
+          <td>Unescaped RabbitMQ virtual host (defaults to <code>/</code>).</td>
+        </tr>
+        <tr>
+          <td><code>amqpAddress</code></td>
+          <td>RabbitMQ (optional)</td>
+          <td>AMQP listener <code>host:port</code> (e.g. <code>5671</code> TLS / <code>5672</code> plain). Required to enable cross-cluster overflow transfer.</td>
+        </tr>
+        <tr>
+          <td><code>sourceApp</code></td>
+          <td>RabbitMQ helper</td>
+          <td>Home Consumer's <code>&lt;namespace&gt;/&lt;name&gt;</code> on a target helper cluster receiving RabbitMQ overflow.</td>
+        </tr>
+        <tr>
+          <td><code>dedicatedPod</code></td>
+          <td>RabbitMQ (optional)</td>
+          <td>Exact pod name of a single-container dedicated RabbitMQ broker (e.g. <code>rabbitmq-0</code>) for cgroup CPU profiling.</td>
+        </tr>
+        <tr>
+          <td><code>secretRef</code></td>
+          <td>Optional (Redis) / Required (RabbitMQ)</td>
+          <td>Secret in the same namespace containing <code>password</code>, optional <code>username</code>, and optional <code>ca.crt</code>.</td>
+        </tr>
+        <tr>
+          <td><code>tls</code></td>
+          <td>Both (default: <code>false</code>)</td>
+          <td>Enable TLS for broker connections (uses <code>ca.crt</code> from <code>secretRef</code> if provided).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="remote-fields"><code>spec.remote</code> fields (Redis Streams)</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>remote.maxReplicas</code></td>
+          <td><code>integer &gt;= 1</code> (default: <code>8</code>)</td>
+          <td>Maximum replicas allowed per remote helper cluster when auto-installed.</td>
+        </tr>
+        <tr>
+          <td><code>remote.env.host</code></td>
+          <td><code>string</code> (required)</td>
+          <td>Environment variable name your worker reads for the Redis host.</td>
+        </tr>
+        <tr>
+          <td><code>remote.env.port</code></td>
+          <td><code>string</code> (optional)</td>
+          <td>Environment variable name your worker reads for the Redis port.</td>
+        </tr>
+        <tr>
+          <td><code>remote.env.stream</code></td>
+          <td><code>string</code> (required)</td>
+          <td>Environment variable name your worker reads for the Redis Stream name.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="status-fields">Key <code>status</code> fields</h2>
+  <ul>
+    <li><code>phase</code>, <code>readyReplicas</code>, <code>recommendedReplicas</code>, <code>recommendationSource</code> (<code>Plan</code> or <code>ARCHES</code>), <code>archesReplicas</code>, <code>floorReplicas</code>, <code>lastScale</code>.</li>
+    <li><code>incomingMsgPerSec</code>, <code>completedMsgPerSec</code>, <code>forwardedMsgPerSec</code>, <code>backlog</code>, <code>saturated</code>.</li>
+    <li><code>capacityMsgPerSec</code> (learned sustained capacity), <code>forecastMsgPerSec</code>, <code>placement</code>.</li>
+    <li><code>nextWorker</code>: evaluated node placement candidates, <code>bestNode</code>, <code>requiredMsgPerSec</code>, <code>plan</code>, and any <code>unverifiedConstraints</code>.</li>
+    <li><code>profileState</code>, <code>profileHistory</code> (including per-GPU-model rates), <code>brokerCPU</code> (RabbitMQ), and <code>checkpoint</code> (persisted capacity table).</li>
+  </ul>
+
+  <h2 id="validation">CRD validation rules</h2>
+  <p>Enforced by Kubernetes OpenAPI / CEL validation on apply:</p>
+  <ul>
+    <li><code>minReplicas &lt;= maxReplicas</code>.</li>
+    <li>Redis requires <code>stream</code> and <code>group</code> and forbids RabbitMQ-only fields (<code>name</code>, <code>vhost</code>, <code>amqpAddress</code>, <code>sourceApp</code>, <code>dedicatedPod</code>).</li>
+    <li>RabbitMQ requires <code>name</code> and <code>secretRef</code>, forbids <code>spec.remote</code> and Redis-only fields, and requires <code>amqpAddress</code> when <code>sourceApp</code> or <code>forward</code> is set.</li>
+  </ul>
+</DocsLayout>

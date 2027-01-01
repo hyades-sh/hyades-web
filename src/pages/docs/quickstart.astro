@@ -1,0 +1,147 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'install-cli', label: '1. Install the CLI' },
+  { id: 'init-hub', label: '2. Install the hub' },
+  { id: 'connect-clusters', label: '3. Connect your clusters' },
+  { id: 'attach-consumer', label: '4. Attach a Consumer CRD' },
+  { id: 'demo', label: '3-Minute Quickstart Demo' },
+  { id: 'leave', label: 'Clean removal (leave)' },
+];
+---
+
+<DocsLayout
+  title="Quickstart & 3-Minute Demo"
+  description="Install the Constellation CLI, connect two Kubernetes clusters with Managed mesh.hyades.sh or self-hosted Headscale, and watch live overflow in the Web UI."
+  section="Getting Started"
+  headings={headings}
+>
+  <h2 id="install-cli">1. Install the CLI</h2>
+  <p>
+    Install the prebuilt macOS or Linux (<code>amd64</code> / <code>arm64</code>) binary with SHA-256 verification:
+  </p>
+  <pre><code>curl -fsSL https://hyades.sh/install.sh | sh</code></pre>
+  <p>
+    You can also download archives directly from{' '}
+    <a href="https://github.com/hyades-sh/constellation/releases" target="_blank" rel="noopener noreferrer">
+      GitHub Releases
+    </a>{' '}
+    or preview the dashboard locally without a cluster:
+  </p>
+  <pre><code>constellation ui --demo</code></pre>
+  <div class="callout callout-info">
+    <strong>Container image:</strong> When <code>--image</code> is omitted, <code>init</code> and <code>join</code>
+    automatically use the official multi-arch image <code>ghcr.io/hyades-sh/constellation:latest</code>
+    (<code>linux/amd64</code> &amp; <code>linux/arm64</code>).
+  </div>
+
+  <h2 id="init-hub">2. Install the hub</h2>
+  <p>Choose either the Managed control plane (zero Headscale setup) or your own self-hosted Headscale server.</p>
+
+  <h3>Option A: Managed control plane (recommended)</h3>
+  <p>
+    Sign up from the CLI with your beta invite code. Constellation verifies your email with a 6-digit code and prints a
+    one-time <code>CONSTELLATION_TOKEN</code> scoped strictly to your isolated tenant:
+  </p>
+  <pre><code>constellation signup --managed https://mesh.hyades.sh
+
+export CONSTELLATION_TOKEN="cst_..."
+constellation --context cluster-1 init --managed https://mesh.hyades.sh</code></pre>
+
+  <h3>Option B: Self-hosted Headscale</h3>
+  <p>
+    With Headscale <code>policy.mode: database</code>, export an API key so Constellation creates your tenant user,
+    locks its ACL to <code>tcp:7443</code> and <code>tcp:7444</code>, and mints single-use pre-auth keys automatically:
+  </p>
+  <pre><code>export HEADSCALE_API_KEY="hskey-api-..."
+constellation --context cluster-1 init \
+  --headscale https://headscale.example.com \
+  --tenant acme</code></pre>
+  <p>
+    Pass <code>--no-acl</code> if your Headscale server manages ACLs from a static file, or export a manual
+    non-ephemeral <code>HEADSCALE_KEY</code> instead of <code>HEADSCALE_API_KEY</code>.
+  </p>
+
+  <h2 id="connect-clusters">3. Connect your clusters</h2>
+  <p>
+    Issue a secret join token for each cluster (including the hub's cluster). Join files contain the signed mTLS
+    client certificate and a single-use Headscale key — delete them right after joining.
+  </p>
+  <pre><code>constellation --context cluster-1 token --name cluster-1 --out cluster-1.token
+constellation --context cluster-1 token --name cluster-2 --out cluster-2.token
+
+constellation --context cluster-1 join --token-file cluster-1.token --namespace my-app
+constellation --context cluster-2 join --token-file cluster-2.token --install-apps
+rm cluster-1.token cluster-2.token</code></pre>
+  <ul>
+    <li><code>--namespace</code>: Namespace holding your application's <code>Consumer</code> CRDs (omit on helper-only clusters).</li>
+    <li><code>--install-apps</code>: Allows the helper cluster to auto-install worker Deployments (with Secrets &amp; ConfigMaps) for Redis Streams apps.</li>
+    <li><code>--gpu-runtime-class nvidia</code>: Sets <code>runtimeClassName</code> on <code>constellation-profiler</code> so <code>nvidia-smi</code> reports live GPU load on desktop/server NVIDIA nodes.</li>
+    <li><code>--storage-class</code> / <code>--storage-size</code>: Configures persistent storage for <code>constellation-redis</code> (auto-detects the default StorageClass if present).</li>
+  </ul>
+
+  <h2 id="attach-consumer">4. Attach a Consumer CRD</h2>
+  <p>
+    Apply a <code>Consumer</code> resource next to your existing worker Deployment. Start with <code>mode: Observe</code>
+    if you want to inspect recommendations first, or use <code>mode: Auto</code> to enable automatic scaling (remove
+    static <code>replicas</code>, HPA, or KEDA from the target Deployment).
+  </p>
+  <pre><code>apiVersion: constellation.io/v1alpha1
+kind: Consumer
+metadata:
+  name: orders
+spec:
+  mode: Auto
+  deployment: order-consumer
+  batchSize: 5
+  minReplicas: 1
+  maxReplicas: 16
+  slo: 5s
+  queue:
+    type: redis
+    address: redis:6379
+    stream: orders
+    group: workers
+  remote:
+    env:
+      host: REDIS_HOST
+      port: REDIS_PORT
+      stream: STREAM</code></pre>
+  <pre><code>kubectl --context cluster-1 -n my-app apply -f consumer.yaml
+constellation --context cluster-1 clusters
+constellation --context cluster-1 apps
+constellation --context cluster-1 ui</code></pre>
+
+  <h2 id="demo">3-Minute Quickstart Demo</h2>
+  <p>
+    Want to see real overflow without touching a production workload? The repository includes{' '}
+    <a
+      href="https://github.com/hyades-sh/constellation/tree/main/examples/quickstart"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      examples/quickstart
+    </a>
+    , a real PBKDF2-HMAC-SHA256 CPU workload (no synthetic <code>sleep</code>) over Redis Streams:
+  </p>
+  <pre><code># After joining cluster-1 (--namespace constellation-demo) and cluster-2 (--install-apps):
+kubectl --context cluster-1 apply -f https://raw.githubusercontent.com/hyades-sh/constellation/main/examples/quickstart/demo.yaml
+constellation --context cluster-1 ui</code></pre>
+  <p>
+    <code>cluster-1</code> receives 25 jobs/s with <code>maxReplicas: 2</code> and a <code>5s</code> SLO. Once it
+    saturates, Constellation automatically installs a helper copy of <code>demo-worker</code> on <code>cluster-2</code>
+    and routes only the excess jobs over the encrypted mesh.
+  </p>
+
+  <h2 id="leave">Clean removal (leave)</h2>
+  <p>Disconnect member clusters first, then the hub:</p>
+  <pre><code>constellation --context cluster-2 leave
+constellation --context cluster-1 leave --namespace my-app
+constellation --context cluster-1 leave --hub</code></pre>
+  <p>
+    <code>leave</code> drains in-flight remote work before removing Constellation resources, leaving your applications
+    and <code>Consumer</code> objects untouched. When <code>CONSTELLATION_TOKEN</code> or <code>HEADSCALE_API_KEY</code>
+    is exported, <code>leave</code> also deletes the cluster's Headscale node records automatically.
+  </p>
+</DocsLayout>

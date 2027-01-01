@@ -1,0 +1,124 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'capacity-learning', label: 'Live capacity learning' },
+  { id: 'gpu-learning', label: 'Heterogeneous GPU learning & workerFit' },
+  { id: 'replicas-and-batch', label: 'Arbitrary maxReplicas & batchSize' },
+  { id: 'observe-vs-auto', label: 'Observe vs Auto mode & scheduling' },
+  { id: 'graceful-scaledown', label: 'Graceful scale-down for slow jobs' },
+  { id: 'forecasting', label: 'Optional TimesFM proactive forecasting' },
+];
+---
+
+<DocsLayout
+  title="Autoscaling, GPUs & Graceful Scale-Down"
+  description="How Constellation learns live worker and per-GPU-model throughput from completion intervals, scales past arbitrary replica and batch sizes, protects in-flight jobs during scale-down, and supports optional TimesFM forecasting."
+  section="Core Capabilities"
+  headings={headings}
+>
+  <h2 id="capacity-learning">Live capacity learning</h2>
+  <p>
+    Constellation never asks you for synthetic load tests or manual capacity numbers. Instead, every cluster agent
+    continuously learns what your workers can actually sustain from live queue traffic:
+  </p>
+  <ul>
+    <li>
+      <strong>Completion-interval rate estimator:</strong> On every busy 1-second tick, the agent records
+      <code>(dt, dAck)</code> between completions (including zero-ACK ticks for slow jobs) and accepts a capacity
+      measurement once the relative standard error drops below 10% across at least three intervals. Slowdowns are
+      detected statistically without thrashing on normal jitter.
+    </li>
+    <li>
+      <strong>SLO-aware capacity floor:</strong> Required throughput is computed from incoming arrival rate plus a
+      10% headroom margin and backlog drained within <code>max(60s, 0.9 × SLO)</code>. That ensures long-SLO GPU jobs
+      (e.g. 30 s or 5 m) don't over-scale unnecessarily while short-SLO queues react quickly.
+    </li>
+    <li>
+      <strong>Persisted checkpoints:</strong> Confirmed capacity cells are saved in <code>status.checkpoint</code> on
+      the <code>Consumer</code> object so restarts keep learned throughput. Changing the <code>Consumer</code>
+      generation or Deployment revision invalidates stale measurements cleanly.
+    </li>
+  </ul>
+
+  <h2 id="gpu-learning">Heterogeneous GPU learning &amp; workerFit</h2>
+  <p>
+    Clusters often mix different GPU generations (for example desktop/datacenter NVIDIA GPUs alongside edge/embedded
+    GPUs). Constellation tracks throughput <strong>per GPU model</strong> automatically:
+  </p>
+  <ul>
+    <li>
+      <strong>Automatic GPU detection:</strong> Detects <code>nvidia.com/gpu</code> limits/requests on the worker
+      Deployment and identifies node GPU models from the Kubernetes <code>nvidia.com/gpu.product</code> label or
+      Jetson sysfs uevents (JetPack 5 &amp; JetPack 6).
+    </li>
+    <li>
+      <strong>Per-model fleet forecasting:</strong> When a cluster runs mixed GPU types, Constellation solves for each
+      GPU model's marginal throughput and forecasts what adding one more pod on a specific node will contribute.
+    </li>
+    <li>
+      <strong>Accurate scheduling fit (<code>workerFit</code>):</strong> Before planning a replica or reporting free
+      headroom to the hub, the agent checks node readiness, cordons, taints/tolerations, <code>nodeSelector</code>,
+      <code>requiredDuringSchedulingIgnoredDuringExecution</code> <strong>nodeAffinity</strong>, pod limits, CPU,
+      memory, and <code>nvidia.com/gpu</code> capacity.
+    </li>
+  </ul>
+
+  <h2 id="replicas-and-batch">Arbitrary maxReplicas &amp; batchSize</h2>
+  <p>
+    Both <code>spec.batchSize</code> and <code>spec.maxReplicas</code> are fully dynamic:
+  </p>
+  <ul>
+    <li><code>spec.batchSize</code> accepts any positive integer (<code>&gt;= 1</code>) matching what your worker reads per batch.</li>
+    <li><code>spec.maxReplicas</code> (and <code>spec.remote.maxReplicas</code>) scale freely to whatever your cluster hardware supports — there is no hardcoded 8-pod ceiling.</li>
+    <li>The internal capacity table dynamically expands rows for your configured batch size and columns up to <code>maxReplicas</code>, while persisting and restoring checkpoints across restarts.</li>
+  </ul>
+
+  <h2 id="observe-vs-auto">Observe vs Auto mode &amp; custom scheduling</h2>
+  <ul>
+    <li>
+      <strong><code>mode: Observe</code> (default):</strong> Zero-risk dry run. The agent learns capacity, evaluates
+      node placement plans, and writes <code>status.recommendedReplicas</code>, <code>status.nextWorker</code>, and
+      throughput metrics without touching Deployment replicas.
+    </li>
+    <li>
+      <strong><code>mode: Auto</code>:</strong> The agent owns the Deployment's replica count between
+      <code>minReplicas</code> and <code>maxReplicas</code> (scaling only when all pods are ready and after a full
+      measurement window). Setting replicas manually to <code>0</code> pauses the Consumer.
+    </li>
+    <li>
+      <strong>Optional placement scheduling:</strong> Add <code>schedulerName: constellation</code> to your worker pod
+      template if you want the agent to bind new pods specifically to the planned highest-gain node. Without it,
+      Kubernetes schedules pods normally and Constellation adapts from wherever they land.
+    </li>
+  </ul>
+
+  <h2 id="graceful-scaledown">Graceful scale-down for slow jobs</h2>
+  <p>
+    Long-running AI, video, or GPU jobs (20 seconds to several minutes) shouldn't be killed mid-flight just because
+    queue arrivals dipped. In <code>Auto</code> mode, Constellation scales down gracefully:
+  </p>
+  <ul>
+    <li>Inspects in-flight work before shrinking a Deployment.</li>
+    <li>Annotates busy pods with <code>controller.kubernetes.io/pod-deletion-cost: "100"</code> so Kubernetes evicts idle pods first.</li>
+    <li>Defers scale-down whenever all running pods are busy, avoiding interrupted work.</li>
+    <li>Waits for the recent peak demand window to settle before removing replicas, preventing scale flapping.</li>
+  </ul>
+
+  <h2 id="forecasting">Optional TimesFM proactive forecasting</h2>
+  <p>
+    Normally, a remote cluster starts warming up once overflow actually begins. If your workload has recurring daily
+    or periodic bursts, you can attach the optional <strong>TimesFM 2.5</strong> forecaster next to the hub to
+    pre-warm one remote worker before a predicted spike arrives:
+  </p>
+  <pre><code>docker build -t registry.example.com/constellation-forecaster:v1 forecaster
+docker push registry.example.com/constellation-forecaster:v1
+
+constellation --context cluster-1 init --managed https://mesh.hyades.sh \
+  --forecaster registry.example.com/constellation-forecaster:v1</code></pre>
+  <ul>
+    <li>Runs locally without GPU, internet access, or per-app training (~2.5 GB RAM).</li>
+    <li>After 1 hour of arrival history, forecasts the 90th-percentile load 5 minutes ahead every minute and calibrates against observed peaks.</li>
+    <li>Only pre-warms a worker when the home cluster cannot cover the forecast; excess messages still only leave if the spike actually materializes.</li>
+  </ul>
+</DocsLayout>

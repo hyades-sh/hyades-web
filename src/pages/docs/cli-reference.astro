@@ -1,0 +1,207 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'global-flags', label: 'Global flags' },
+  { id: 'signup', label: 'constellation signup' },
+  { id: 'init', label: 'constellation init' },
+  { id: 'token', label: 'constellation token' },
+  { id: 'join', label: 'constellation join' },
+  { id: 'leave', label: 'constellation leave' },
+  { id: 'inspect', label: 'clusters, apps & ui' },
+  { id: 'control', label: 'constellation control' },
+  { id: 'limits', label: 'Current limits' },
+];
+---
+
+<DocsLayout
+  title="CLI Reference"
+  description="Complete command and flag reference for the Constellation CLI: signup, init, token, join, leave, clusters, apps, ui, and control."
+  section="Reference"
+  headings={headings}
+>
+  <h2 id="global-flags">Global flags</h2>
+  <p>Available on every command:</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--context &lt;name&gt;</code></td>
+          <td>Kubeconfig context of the target cluster (defaults to current context).</td>
+        </tr>
+        <tr>
+          <td><code>--kubeconfig &lt;path&gt;</code></td>
+          <td>Path to kubeconfig file (defaults to <code>$KUBECONFIG</code>, then <code>~/.kube/config</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="signup"><code>constellation signup</code></h2>
+  <p>
+    Register an isolated tenant on a Managed control plane via beta invite code and 6-digit email OTP verification.
+    Prints your one-time <code>CONSTELLATION_TOKEN</code>.
+  </p>
+  <pre><code>constellation signup --managed https://mesh.hyades.sh [--invite-code CODE] [--tenant acme] [--email you@company.com]</code></pre>
+
+  <h2 id="init"><code>constellation init</code></h2>
+  <p>Install the hub (<code>constellation-hub</code>), mTLS CA (<code>constellation-ca</code>), and Headscale sidecar in the hub cluster.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--managed &lt;url&gt;</code></td>
+          <td>—</td>
+          <td>Managed control plane URL (uses <code>CONSTELLATION_TOKEN</code> env var).</td>
+        </tr>
+        <tr>
+          <td><code>--headscale &lt;url&gt;</code></td>
+          <td>—</td>
+          <td>Self-hosted Headscale HTTPS URL (uses <code>HEADSCALE_API_KEY</code> or <code>HEADSCALE_KEY</code>).</td>
+        </tr>
+        <tr>
+          <td><code>--tenant &lt;name&gt;</code></td>
+          <td><code>constellation</code></td>
+          <td>Headscale tenant/user when using <code>--headscale</code> + <code>HEADSCALE_API_KEY</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--no-acl</code></td>
+          <td><code>false</code></td>
+          <td>Skip automatic Headscale database ACL update (for file-based Headscale ACLs).</td>
+        </tr>
+        <tr>
+          <td><code>--image &lt;ref&gt;</code></td>
+          <td><code>ghcr.io/hyades-sh/constellation:latest</code></td>
+          <td>Constellation container image.</td>
+        </tr>
+        <tr>
+          <td><code>--forecaster &lt;ref&gt;</code></td>
+          <td>—</td>
+          <td>Optional TimesFM forecaster image (built from <code>forecaster/</code>).</td>
+        </tr>
+        <tr>
+          <td><code>--registry &lt;host&gt;</code></td>
+          <td>—</td>
+          <td>Pull Constellation, Redis, and Tailscale images from a private mirror registry.</td>
+        </tr>
+        <tr>
+          <td><code>--namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Target namespace for hub components.</td>
+        </tr>
+        <tr>
+          <td><code>--dry-run</code></td>
+          <td><code>false</code></td>
+          <td>Print planned actions without modifying the cluster.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="token"><code>constellation token</code></h2>
+  <p>Run against the hub's cluster to sign a cluster mTLS certificate and mint a join token file.</p>
+  <pre><code>constellation --context cluster-1 token --name cluster-2 --out cluster-2.token [--namespace constellation-system] [--tenant override]</code></pre>
+
+  <h2 id="join"><code>constellation join</code></h2>
+  <p>Connect a cluster to the hub: installs the CRD, <code>constellation-agent</code>, <code>constellation-profiler</code> DaemonSet, Headscale sidecar, and <code>constellation-redis</code>.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--token-file &lt;path&gt;</code></td>
+          <td>(required)</td>
+          <td>Secret join token file created by <code>constellation token</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Namespace where your application's <code>Consumer</code> CRDs live.</td>
+        </tr>
+        <tr>
+          <td><code>--install-apps</code></td>
+          <td><code>false</code></td>
+          <td>Allow this cluster to auto-install helper copies of other clusters' Redis Streams apps.</td>
+        </tr>
+        <tr>
+          <td><code>--gpu-runtime-class &lt;name&gt;</code></td>
+          <td>—</td>
+          <td>Set <code>runtimeClassName</code> (e.g. <code>nvidia</code>) on <code>constellation-profiler</code> for <code>nvidia-smi</code> telemetry.</td>
+        </tr>
+        <tr>
+          <td><code>--storage-class &lt;name&gt;</code></td>
+          <td>cluster default</td>
+          <td>StorageClass for <code>constellation-redis</code> PVC (falls back to <code>emptyDir</code> if none exists).</td>
+        </tr>
+        <tr>
+          <td><code>--storage-size &lt;size&gt;</code></td>
+          <td><code>1Gi</code></td>
+          <td>PersistentVolumeClaim size for <code>constellation-redis</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--image</code> / <code>--registry</code></td>
+          <td>official GHCR</td>
+          <td>Override Constellation image or mirror registry.</td>
+        </tr>
+        <tr>
+          <td><code>--dry-run</code></td>
+          <td><code>false</code></td>
+          <td>Print planned actions without modifying the cluster.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="leave"><code>constellation leave</code></h2>
+  <p>
+    Drains in-flight remote work first, removes Constellation components and PVCs, leaves your apps and
+    <code>Consumer</code> objects intact, and deletes Headscale node records when <code>CONSTELLATION_TOKEN</code> or
+    <code>HEADSCALE_API_KEY</code> is exported.
+  </p>
+  <pre><code>constellation --context cluster-2 leave [--namespace constellation-system] [--wait 10m] [--force] [--hub] [--dry-run]</code></pre>
+
+  <h2 id="inspect"><code>clusters</code>, <code>apps</code> &amp; <code>ui</code></h2>
+  <pre><code>constellation --context cluster-1 clusters [--namespace constellation-system]
+constellation --context cluster-1 apps     [--namespace constellation-system]
+constellation --context cluster-1 ui       [--listen 127.0.0.1:7445] [--no-open] [--demo]</code></pre>
+
+  <h2 id="control"><code>constellation control</code></h2>
+  <p>Run and administer a multi-tenant Managed Headscale control plane server:</p>
+  <pre><code>constellation control serve \
+  --listen=:8090 \
+  --headscale-internal=http://headscale:8080 \
+  --headscale-public=https://mesh.example.com \
+  --control-public=https://mesh.example.com \
+  --state=/var/lib/constellation-control/tenants.json
+
+constellation control tenant create --name acme
+constellation control tenant list
+constellation control tenant delete --name acme</code></pre>
+
+  <h2 id="limits">Current limits</h2>
+  <ul>
+    <li><strong>Brokers:</strong> Redis Streams and RabbitMQ only (no Kafka yet). Automatic remote installation (<code>--install-apps</code>) is Redis Streams only.</li>
+    <li><strong>Workload type:</strong> Asynchronous queue workers only — not synchronous HTTP/REST requests.</li>
+    <li><strong>Delivery semantics:</strong> At-least-once on crash (workers must be idempotent; strict global ordering is not preserved).</li>
+    <li><strong>Remote install volumes:</strong> Supports <code>emptyDir</code>, <code>Secret</code>, and <code>ConfigMap</code>; workers needing persistent PVCs, hostPath, or custom ServiceAccounts are not copied remotely.</li>
+  </ul>
+</DocsLayout>

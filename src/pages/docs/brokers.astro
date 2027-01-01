@@ -1,0 +1,172 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'redis-streams', label: 'Redis Streams' },
+  { id: 'redis-auth-tls', label: 'Redis authentication & TLS' },
+  { id: 'remote-install', label: 'Automatic remote app installation' },
+  { id: 'redis-pvc', label: 'Persistent storage for constellation-redis' },
+  { id: 'rabbitmq', label: 'RabbitMQ support' },
+  { id: 'rabbitmq-transfer', label: 'RabbitMQ cross-cluster overflow' },
+  { id: 'rabbitmq-cpu', label: 'RabbitMQ broker CPU profiling' },
+];
+---
+
+<DocsLayout
+  title="Redis Streams & RabbitMQ"
+  description="Configure Redis Streams (with password/TLS, automatic remote Deployment/Secret/ConfigMap installation, and PVC persistence) and RabbitMQ (management observation, AMQP/gRPC transfer, and broker cgroup CPU profiling)."
+  section="Core Capabilities"
+  headings={headings}
+>
+  <h2 id="redis-streams">Redis Streams</h2>
+  <p>
+    Redis Streams is the primary zero-friction path in Constellation. Your producers keep writing to your existing stream
+    and your workers keep reading from their existing consumer group with explicit <code>XACK</code>.
+  </p>
+  <pre><code>apiVersion: constellation.io/v1alpha1
+kind: Consumer
+metadata:
+  name: orders
+spec:
+  mode: Auto
+  deployment: order-worker
+  batchSize: 5
+  minReplicas: 1
+  maxReplicas: 16
+  slo: 2s
+  queue:
+    type: redis
+    address: redis:6379
+    dedicatedDeployment: redis   # optional: only if Redis is dedicated to this app
+    stream: orders
+    group: workers
+  remote:
+    maxReplicas: 16              # per helper cluster (default 8)
+    env:
+      host: REDIS_HOST
+      port: REDIS_PORT
+      stream: STREAM</code></pre>
+  <ul>
+    <li>Requires a consumer group using explicit ACKs (avoid <code>NOACK</code>, group resets, or trimming unfinished entries).</li>
+    <li>Set <code>queue.dedicatedDeployment</code> only if a single Redis pod serves exclusively this workload; omit it for shared or external Redis.</li>
+    <li>Forwarded messages carry a <code>t0</code> Unix millisecond timestamp and are never re-forwarded a second time.</li>
+  </ul>
+
+  <h2 id="redis-auth-tls">Redis authentication &amp; TLS</h2>
+  <p>
+    To connect to password-protected or TLS-enabled Redis, create a Secret in the Consumer's namespace with
+    <code>password</code> (and optionally <code>username</code> and <code>ca.crt</code>) and reference it via
+    <code>queue.secretRef</code> and <code>queue.tls: true</code>:
+  </p>
+  <pre><code>queue:
+  type: redis
+  address: redis.internal:6380
+  stream: orders
+  group: workers
+  secretRef: redis-credentials   # keys: password, optional username, optional ca.crt
+  tls: true</code></pre>
+
+  <h2 id="remote-install">Automatic remote app installation (<code>--install-apps</code>)</h2>
+  <p>
+    For Redis Streams, you do not need to pre-deploy your workers on helper clusters. When a helper cluster is joined
+    with <code>--install-apps</code> and the home Consumer specifies <code>spec.remote.env</code>:
+  </p>
+  <ol>
+    <li>When the hub decides to route overflow there, the remote agent creates a copy of your worker Deployment (starting at 1 replica) wired to the helper cluster's local <code>constellation-redis</code> and stream <code>constellation:&lt;namespace&gt;/&lt;consumer&gt;</code>.</li>
+    <li>Referenced <code>Secret</code> and <code>ConfigMap</code> objects (via <code>envFrom</code>, <code>valueFrom</code>, or volume mounts) are copied securely over mTLS with app-prefixed names and cleaned up automatically on <code>leave</code>.</li>
+    <li>Changes to the home Deployment spec automatically propagate to the helper copy.</li>
+    <li>After <strong>10 minutes without overflow traffic</strong>, the helper Deployment scales down to <code>0</code> replicas while keeping its learned capacity metadata.</li>
+  </ol>
+  <div class="callout callout-warn">
+    <strong>Remote install constraints</strong>
+    <p>
+      Workers using persistent/host volumes (other than <code>emptyDir</code>, <code>Secret</code>, and
+      <code>ConfigMap</code>) or custom ServiceAccounts are not installed remotely. Worker container images must match
+      the helper cluster's CPU architecture (e.g. multi-arch <code>amd64</code>/<code>arm64</code>).
+    </p>
+  </div>
+
+  <h2 id="redis-pvc">Persistent storage for <code>constellation-redis</code></h2>
+  <p>
+    During <code>constellation join</code>, Constellation automatically detects your cluster's default
+    <code>StorageClass</code> and provisions a <code>PersistentVolumeClaim</code> (default <code>1Gi</code>) for
+    <code>constellation-redis</code> so queued overflow messages survive pod restarts. Override with
+    <code>--storage-class</code> and <code>--storage-size</code> (falls back to <code>emptyDir</code> if no
+    StorageClass exists). Running <code>constellation leave</code> cleans up the PVC automatically.
+  </p>
+
+  <h2 id="rabbitmq">RabbitMQ support</h2>
+  <p>
+    Constellation observes RabbitMQ queues via the RabbitMQ Management HTTP API while workers keep their existing AMQP
+    connections and explicit acknowledgments.
+  </p>
+  <ul>
+    <li>Point <code>queue.address</code> at the management endpoint (e.g. <code>15671</code> with <code>tls: true</code>, or <code>15672</code> with <code>tls: false</code> on private test networks).</li>
+    <li>Create a Secret in the Consumer namespace with <code>username</code>, <code>password</code>, and optional <code>ca.crt</code>.</li>
+    <li>Set <code>queue.name</code> and optionally <code>queue.vhost</code> (defaults to <code>/</code>).</li>
+    <li>Start in <code>mode: Observe</code> first to verify incoming, completed, and backlog rates match your broker's management statistics refresh interval.</li>
+  </ul>
+
+  <h2 id="rabbitmq-transfer">RabbitMQ cross-cluster overflow</h2>
+  <p>
+    For RabbitMQ overflow, each cluster runs its own local RabbitMQ broker and pre-provisioned durable queue + worker
+    Deployment (automatic <code>--install-apps</code> is currently Redis Streams only). Agents move messages between
+    clusters over the same mTLS gRPC link on port <code>7443</code>, publishing with mandatory routing and waiting for
+    publisher confirmations before ACKing on the source broker.
+  </p>
+
+  <h3>1. Target (helper) cluster Consumer</h3>
+  <pre><code>apiVersion: constellation.io/v1alpha1
+kind: Consumer
+metadata:
+  name: orders-helper
+spec:
+  mode: Auto
+  deployment: order-worker
+  batchSize: 5
+  minReplicas: 1
+  maxReplicas: 16
+  slo: 5s
+  queue:
+    type: rabbitmq
+    address: rabbitmq:15671
+    amqpAddress: rabbitmq:5671
+    name: orders-remote
+    vhost: /
+    sourceApp: shop/orders        # home namespace/Consumer name
+    secretRef: rabbitmq-creds
+    tls: true</code></pre>
+
+  <h3>2. Home cluster Consumer</h3>
+  <pre><code>apiVersion: constellation.io/v1alpha1
+kind: Consumer
+metadata:
+  name: orders
+spec:
+  mode: Auto
+  deployment: order-worker
+  batchSize: 5
+  minReplicas: 1
+  maxReplicas: 16
+  slo: 5s
+  queue:
+    type: rabbitmq
+    address: rabbitmq:15671
+    amqpAddress: rabbitmq:5671    # enables hub overflow routing
+    name: orders
+    vhost: /
+    secretRef: rabbitmq-creds
+    tls: true</code></pre>
+  <p>
+    Keep worker prefetch modest so ready messages remain available for transfer when the home cluster saturates.
+    Body, headers, and AMQP properties are preserved across clusters.
+  </p>
+
+  <h2 id="rabbitmq-cpu">RabbitMQ broker CPU profiling</h2>
+  <p>
+    For a dedicated single-container RabbitMQ pod (for example a StatefulSet pod like <code>rabbitmq-0</code>), set
+    <code>queue.dedicatedPod: rabbitmq-0</code>. The profiler DaemonSet reads the pod's cgroup CPU counter alongside
+    queue ACK counters every 10 seconds and reports <code>status.brokerCPU</code> (average cores used, CPU limit,
+    microseconds per ACK, and estimated maximum ACK throughput).
+  </p>
+</DocsLayout>
