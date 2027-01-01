@@ -2,42 +2,164 @@
 import DocsLayout from '../../layouts/DocsLayout.astro';
 
 const headings = [
-  { id: 'global-flags', label: 'Global flags' },
-  { id: 'signup', label: 'constellation signup' },
-  { id: 'init', label: 'constellation init' },
-  { id: 'token', label: 'constellation token' },
-  { id: 'join', label: 'constellation join' },
-  { id: 'leave', label: 'constellation leave' },
-  { id: 'inspect', label: 'clusters, apps & ui' },
-  { id: 'control', label: 'constellation control' },
+  { id: 'overview', label: 'Command overview' },
+  { id: 'global-flags', label: 'Global flags & env vars' },
+  { id: 'signup', label: 'signup' },
+  { id: 'init', label: 'init' },
+  { id: 'token', label: 'token' },
+  { id: 'join', label: 'join' },
+  { id: 'leave', label: 'leave' },
+  { id: 'clusters-apps-ui', label: 'clusters, apps & ui' },
+  { id: 'control', label: 'control (serve & tenant)' },
+  { id: 'runtime-and-diag', label: 'hub, agent, observe & completion' },
   { id: 'limits', label: 'Current limits' },
 ];
 ---
 
 <DocsLayout
   title="CLI Reference"
-  description="Complete command and flag reference for the Constellation CLI: signup, init, token, join, leave, clusters, apps, ui, and control."
+  description="Exhaustive reference for every constellation command, subcommand, flag, default value, and environment variable."
   section="Reference"
   headings={headings}
 >
-  <h2 id="global-flags">Global flags</h2>
-  <p>Available on every command:</p>
+  <h2 id="overview">Command overview</h2>
+  <p>Every subcommand exposed by the <code>constellation</code> binary:</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Command</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>signup</code></td>
+          <td>Register an isolated tenant on a Managed control plane via invite code and 6-digit email OTP.</td>
+        </tr>
+        <tr>
+          <td><code>init</code></td>
+          <td>Install the hub, mTLS CA, and Headscale sidecar in the hub cluster.</td>
+        </tr>
+        <tr>
+          <td><code>token</code></td>
+          <td>Sign a cluster mTLS certificate and write a secret join token file (run on the hub's cluster).</td>
+        </tr>
+        <tr>
+          <td><code>join</code></td>
+          <td>Connect a cluster to a hub (installs CRD, agent, profiler DaemonSet, sidecar, and receiving Redis).</td>
+        </tr>
+        <tr>
+          <td><code>leave</code></td>
+          <td>Drain remote work, remove Constellation resources, and clean up Headscale node records.</td>
+        </tr>
+        <tr>
+          <td><code>clusters</code></td>
+          <td>List connected clusters, available CPU/RAM/GPU headroom, and peer RTTs.</td>
+        </tr>
+        <tr>
+          <td><code>apps</code></td>
+          <td>List managed applications, learned capacities, rates, and active overflow targets.</td>
+        </tr>
+        <tr>
+          <td><code>ui</code></td>
+          <td>Open the embedded read-only Web UI locally (supports <code>--demo</code> without a cluster).</td>
+        </tr>
+        <tr>
+          <td><code>control</code></td>
+          <td>Run (<code>control serve</code>) or administer (<code>control tenant create|list|delete</code>) a multi-tenant Managed control plane.</td>
+        </tr>
+        <tr>
+          <td><code>hub</code></td>
+          <td>In-cluster hub coordinator process (invoked by the hub pod).</td>
+        </tr>
+        <tr>
+          <td><code>agent</code></td>
+          <td>In-cluster namespace agent, passive node profiler (<code>agent profile</code>), and local diagnostic cost learner (<code>agent cost</code>).</td>
+        </tr>
+        <tr>
+          <td><code>observe</code></td>
+          <td>Watch Redis Streams directly from your terminal and print ARCHES decisions without scaling anything.</td>
+        </tr>
+        <tr>
+          <td><code>completion</code></td>
+          <td>Generate shell autocompletion scripts for <code>bash</code>, <code>zsh</code>, <code>fish</code>, or <code>powershell</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="global-flags">Global flags &amp; environment variables</h2>
+  <p>These flags work on every command:</p>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
           <th>Flag</th>
+          <th>Default</th>
           <th>Description</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td><code>--context &lt;name&gt;</code></td>
-          <td>Kubeconfig context of the target cluster (defaults to current context).</td>
+          <td>current kubeconfig context</td>
+          <td>Kubeconfig context of the Kubernetes cluster to operate on.</td>
         </tr>
         <tr>
           <td><code>--kubeconfig &lt;path&gt;</code></td>
-          <td>Path to kubeconfig file (defaults to <code>$KUBECONFIG</code>, then <code>~/.kube/config</code>).</td>
+          <td><code>$KUBECONFIG</code>, then <code>~/.kube/config</code></td>
+          <td>Path to the kubeconfig file.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Environment variables</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Variable</th>
+          <th>Used by</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>CONSTELLATION_TOKEN</code></td>
+          <td><code>init</code>, <code>token</code>, <code>leave</code></td>
+          <td>Scoped customer token (<code>cst_...</code>) for a Managed control plane (<code>--managed</code>).</td>
+        </tr>
+        <tr>
+          <td><code>HEADSCALE_API_KEY</code></td>
+          <td><code>init</code>, <code>token</code>, <code>leave</code>, <code>control serve</code></td>
+          <td>Self-hosted Headscale API key for automatic tenant ACL management, single-use pre-auth keys, and node cleanup.</td>
+        </tr>
+        <tr>
+          <td><code>HEADSCALE_KEY</code></td>
+          <td><code>init</code>, <code>token</code></td>
+          <td>Manual non-ephemeral Headscale pre-auth key (when not using <code>HEADSCALE_API_KEY</code> or <code>--managed</code>).</td>
+        </tr>
+        <tr>
+          <td><code>CONTROL_ADMIN_TOKEN</code></td>
+          <td><code>control serve</code>, <code>control tenant</code></td>
+          <td>Operator bearer token protecting <code>/v1/admin/*</code> on the Managed control plane server.</td>
+        </tr>
+        <tr>
+          <td><code>CONTROL_INVITE_CODE</code></td>
+          <td><code>control serve</code></td>
+          <td>Comma-separated beta invite codes enabling <code>constellation signup</code>.</td>
+        </tr>
+        <tr>
+          <td><code>RESEND_API</code> / <code>RESEND_API_KEY</code></td>
+          <td><code>control serve</code></td>
+          <td>Resend API key for 6-digit email OTP verification, welcome emails, and operator notifications.</td>
+        </tr>
+        <tr>
+          <td><code>CONTROL_NOTIFY_EMAIL</code></td>
+          <td><code>control serve</code></td>
+          <td>Optional operator email notified whenever a new tenant completes signup.</td>
         </tr>
       </tbody>
     </table>
@@ -45,13 +167,49 @@ const headings = [
 
   <h2 id="signup"><code>constellation signup</code></h2>
   <p>
-    Register an isolated tenant on a Managed control plane via beta invite code and 6-digit email OTP verification.
-    Prints your one-time <code>CONSTELLATION_TOKEN</code>.
+    Register an isolated tenant on a Managed control plane. Validates your beta invite code, sends a 6-digit
+    verification code to your email (up to 3 attempts, 10-minute expiry), provisions an isolated Headscale user + ACL,
+    and prints your one-time <code>CONSTELLATION_TOKEN</code>.
   </p>
-  <pre><code>constellation signup --managed https://mesh.hyades.sh [--invite-code CODE] [--tenant acme] [--email you@company.com]</code></pre>
+  <pre><code>constellation signup --managed https://mesh.hyades.sh</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Required</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--managed &lt;url&gt;</code></td>
+          <td>Yes</td>
+          <td>Managed control plane HTTPS URL (e.g. <code>https://mesh.hyades.sh</code>).</td>
+        </tr>
+        <tr>
+          <td><code>--invite-code &lt;code&gt;</code></td>
+          <td>Prompted if omitted</td>
+          <td>Beta invite code.</td>
+        </tr>
+        <tr>
+          <td><code>--tenant &lt;name&gt;</code></td>
+          <td>Prompted if omitted</td>
+          <td>Lowercase tenant identifier (e.g. <code>acme</code>).</td>
+        </tr>
+        <tr>
+          <td><code>--email &lt;addr&gt;</code></td>
+          <td>Prompted if omitted</td>
+          <td>Work email address receiving the 6-digit OTP and quickstart email.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <h2 id="init"><code>constellation init</code></h2>
   <p>Install the hub (<code>constellation-hub</code>), mTLS CA (<code>constellation-ca</code>), and Headscale sidecar in the hub cluster.</p>
+  <pre><code>export CONSTELLATION_TOKEN="cst_..."
+constellation --context cluster-1 init --managed https://mesh.hyades.sh</code></pre>
   <div class="table-wrap">
     <table>
       <thead>
@@ -65,7 +223,7 @@ const headings = [
         <tr>
           <td><code>--managed &lt;url&gt;</code></td>
           <td>—</td>
-          <td>Managed control plane URL (uses <code>CONSTELLATION_TOKEN</code> env var).</td>
+          <td>Managed control plane URL (uses <code>CONSTELLATION_TOKEN</code>).</td>
         </tr>
         <tr>
           <td><code>--headscale &lt;url&gt;</code></td>
@@ -75,12 +233,12 @@ const headings = [
         <tr>
           <td><code>--tenant &lt;name&gt;</code></td>
           <td><code>constellation</code></td>
-          <td>Headscale tenant/user when using <code>--headscale</code> + <code>HEADSCALE_API_KEY</code>.</td>
+          <td>Headscale tenant/user for multi-tenant isolation when using <code>--headscale</code> + <code>HEADSCALE_API_KEY</code>.</td>
         </tr>
         <tr>
           <td><code>--no-acl</code></td>
           <td><code>false</code></td>
-          <td>Skip automatic Headscale database ACL update (for file-based Headscale ACLs).</td>
+          <td>Skip automatic Headscale database ACL update (use when Headscale manages ACLs from a static file).</td>
         </tr>
         <tr>
           <td><code>--image &lt;ref&gt;</code></td>
@@ -100,7 +258,7 @@ const headings = [
         <tr>
           <td><code>--namespace &lt;ns&gt;</code></td>
           <td><code>constellation-system</code></td>
-          <td>Target namespace for hub components.</td>
+          <td>Namespace where hub resources are installed.</td>
         </tr>
         <tr>
           <td><code>--dry-run</code></td>
@@ -112,11 +270,51 @@ const headings = [
   </div>
 
   <h2 id="token"><code>constellation token</code></h2>
-  <p>Run against the hub's cluster to sign a cluster mTLS certificate and mint a join token file.</p>
-  <pre><code>constellation --context cluster-1 token --name cluster-2 --out cluster-2.token [--namespace constellation-system] [--tenant override]</code></pre>
+  <p>
+    Run against the hub's cluster to sign a 1-year mTLS client certificate bound to a cluster name and write a secret
+    join token file. In Managed and Headscale API modes, mints a short-lived single-use pre-auth key automatically.
+  </p>
+  <pre><code>constellation --context cluster-1 token --name cluster-2 --out cluster-2.token</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--name &lt;name&gt;</code></td>
+          <td>(required)</td>
+          <td>Logical name of the cluster that will join.</td>
+        </tr>
+        <tr>
+          <td><code>--out &lt;file&gt;</code></td>
+          <td>(required)</td>
+          <td>Output file path (secret — delete after <code>join</code>).</td>
+        </tr>
+        <tr>
+          <td><code>--namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Hub namespace.</td>
+        </tr>
+        <tr>
+          <td><code>--tenant &lt;name&gt;</code></td>
+          <td>saved from <code>init</code></td>
+          <td>Optional Headscale user/tenant override.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <h2 id="join"><code>constellation join</code></h2>
-  <p>Connect a cluster to the hub: installs the CRD, <code>constellation-agent</code>, <code>constellation-profiler</code> DaemonSet, Headscale sidecar, and <code>constellation-redis</code>.</p>
+  <p>
+    Connect a cluster to the hub: installs the <code>Consumer</code> CRD, <code>constellation-agent</code>,
+    <code>constellation-profiler</code> DaemonSet, Headscale sidecar, and <code>constellation-redis</code>.
+  </p>
+  <pre><code>constellation --context cluster-2 join --token-file cluster-2.token --install-apps</code></pre>
   <div class="table-wrap">
     <table>
       <thead>
@@ -140,17 +338,17 @@ const headings = [
         <tr>
           <td><code>--install-apps</code></td>
           <td><code>false</code></td>
-          <td>Allow this cluster to auto-install helper copies of other clusters' Redis Streams apps.</td>
+          <td>Allow this cluster to auto-install helper copies of other clusters' Redis Streams apps (including Secrets &amp; ConfigMaps).</td>
         </tr>
         <tr>
           <td><code>--gpu-runtime-class &lt;name&gt;</code></td>
           <td>—</td>
-          <td>Set <code>runtimeClassName</code> (e.g. <code>nvidia</code>) on <code>constellation-profiler</code> for <code>nvidia-smi</code> telemetry.</td>
+          <td>Set <code>runtimeClassName</code> (e.g. <code>nvidia</code>) on <code>constellation-profiler</code> so <code>nvidia-smi</code> reports live GPU utilization on desktop/server NVIDIA nodes.</td>
         </tr>
         <tr>
           <td><code>--storage-class &lt;name&gt;</code></td>
           <td>cluster default</td>
-          <td>StorageClass for <code>constellation-redis</code> PVC (falls back to <code>emptyDir</code> if none exists).</td>
+          <td>StorageClass for <code>constellation-redis</code> PVC (auto-detects default, falls back to <code>emptyDir</code> if none exists).</td>
         </tr>
         <tr>
           <td><code>--storage-size &lt;size&gt;</code></td>
@@ -158,9 +356,14 @@ const headings = [
           <td>PersistentVolumeClaim size for <code>constellation-redis</code>.</td>
         </tr>
         <tr>
-          <td><code>--image</code> / <code>--registry</code></td>
-          <td>official GHCR</td>
-          <td>Override Constellation image or mirror registry.</td>
+          <td><code>--image &lt;ref&gt;</code></td>
+          <td><code>ghcr.io/hyades-sh/constellation:latest</code></td>
+          <td>Override Constellation container image.</td>
+        </tr>
+        <tr>
+          <td><code>--registry &lt;host&gt;</code></td>
+          <td>—</td>
+          <td>Pull Constellation, Redis, and Tailscale images from a private mirror registry.</td>
         </tr>
         <tr>
           <td><code>--dry-run</code></td>
@@ -173,29 +376,248 @@ const headings = [
 
   <h2 id="leave"><code>constellation leave</code></h2>
   <p>
-    Drains in-flight remote work first, removes Constellation components and PVCs, leaves your apps and
-    <code>Consumer</code> objects intact, and deletes Headscale node records when <code>CONSTELLATION_TOKEN</code> or
-    <code>HEADSCALE_API_KEY</code> is exported.
+    Drains in-flight remote work first, removes Constellation components and PVCs, leaves your applications and
+    <code>Consumer</code> objects intact, and deletes Headscale node records automatically when
+    <code>CONSTELLATION_TOKEN</code> or <code>HEADSCALE_API_KEY</code> is exported.
   </p>
-  <pre><code>constellation --context cluster-2 leave [--namespace constellation-system] [--wait 10m] [--force] [--hub] [--dry-run]</code></pre>
+  <pre><code>constellation --context cluster-2 leave
+constellation --context cluster-1 leave --namespace my-app
+constellation --context cluster-1 leave --hub</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Namespace to uninstall from.</td>
+        </tr>
+        <tr>
+          <td><code>--hub</code></td>
+          <td><code>false</code></td>
+          <td>Also remove the hub (remaining clusters continue scaling locally on their own).</td>
+        </tr>
+        <tr>
+          <td><code>--wait &lt;duration&gt;</code></td>
+          <td><code>10m0s</code></td>
+          <td>Maximum time to wait for in-flight remote work to finish draining.</td>
+        </tr>
+        <tr>
+          <td><code>--force</code></td>
+          <td><code>false</code></td>
+          <td>Skip waiting for remote work to finish draining before uninstalling.</td>
+        </tr>
+        <tr>
+          <td><code>--dry-run</code></td>
+          <td><code>false</code></td>
+          <td>Print planned actions without modifying the cluster.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
-  <h2 id="inspect"><code>clusters</code>, <code>apps</code> &amp; <code>ui</code></h2>
+  <h2 id="clusters-apps-ui"><code>clusters</code>, <code>apps</code> &amp; <code>ui</code></h2>
+  <p>Read-only inspection commands run against the hub's cluster:</p>
   <pre><code>constellation --context cluster-1 clusters [--namespace constellation-system]
 constellation --context cluster-1 apps     [--namespace constellation-system]
 constellation --context cluster-1 ui       [--listen 127.0.0.1:7445] [--no-open] [--demo]</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Command / Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>clusters --namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Show connected clusters, available CPU/RAM/GPU headroom, and peer RTTs.</td>
+        </tr>
+        <tr>
+          <td><code>apps --namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Show applications, learned capacities, incoming/completed/forwarded rates, and active helpers.</td>
+        </tr>
+        <tr>
+          <td><code>ui --listen &lt;addr&gt;</code></td>
+          <td><code>127.0.0.1:7445</code></td>
+          <td>Local address and port serving the embedded read-only Web UI.</td>
+        </tr>
+        <tr>
+          <td><code>ui --demo</code></td>
+          <td><code>false</code></td>
+          <td>Preview the UI with simulated multi-cluster GPU and queue flows (no cluster needed).</td>
+        </tr>
+        <tr>
+          <td><code>ui --no-open</code></td>
+          <td><code>false</code></td>
+          <td>Do not automatically open the browser tab.</td>
+        </tr>
+        <tr>
+          <td><code>ui --namespace &lt;ns&gt;</code></td>
+          <td><code>constellation-system</code></td>
+          <td>Hub namespace to port-forward to.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
   <h2 id="control"><code>constellation control</code></h2>
-  <p>Run and administer a multi-tenant Managed Headscale control plane server:</p>
-  <pre><code>constellation control serve \
-  --listen=:8090 \
-  --headscale-internal=http://headscale:8080 \
-  --headscale-public=https://mesh.example.com \
-  --control-public=https://mesh.example.com \
-  --state=/var/lib/constellation-control/tenants.json
+  <p>Operate and administer a multi-tenant Managed Headscale control plane server.</p>
 
-constellation control tenant create --name acme
-constellation control tenant list
-constellation control tenant delete --name acme</code></pre>
+  <h3><code>control serve</code></h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--headscale-public &lt;url&gt;</code></td>
+          <td>(required)</td>
+          <td>Public HTTPS Headscale URL returned to customer Tailscale sidecars.</td>
+        </tr>
+        <tr>
+          <td><code>--headscale-internal &lt;url&gt;</code></td>
+          <td><code>http://headscale:8080</code></td>
+          <td>Private internal Headscale URL reachable from the control server.</td>
+        </tr>
+        <tr>
+          <td><code>--control-public &lt;url&gt;</code></td>
+          <td>—</td>
+          <td>Public HTTPS URL of this control plane printed in signup output and welcome emails.</td>
+        </tr>
+        <tr>
+          <td><code>--listen &lt;addr&gt;</code></td>
+          <td><code>:8090</code></td>
+          <td>HTTP listen address.</td>
+        </tr>
+        <tr>
+          <td><code>--state &lt;path&gt;</code></td>
+          <td><code>/var/lib/constellation-control/tenants.json</code></td>
+          <td>Path to persist SHA-256 hashed tenant tokens.</td>
+        </tr>
+        <tr>
+          <td><code>--key-ttl &lt;duration&gt;</code></td>
+          <td><code>30m0s</code></td>
+          <td>Lifetime of single-use Headscale pre-auth keys minted for tenants.</td>
+        </tr>
+        <tr>
+          <td><code>--invite-code &lt;codes&gt;</code></td>
+          <td><code>$CONTROL_INVITE_CODE</code></td>
+          <td>Comma-separated invite codes enabling <code>constellation signup</code>.</td>
+        </tr>
+        <tr>
+          <td><code>--email-from &lt;addr&gt;</code></td>
+          <td><code>Constellation &lt;onboarding@resend.dev&gt;</code></td>
+          <td>Sender address used for Resend OTP and welcome emails.</td>
+        </tr>
+        <tr>
+          <td><code>--notify-email &lt;addr&gt;</code></td>
+          <td><code>$CONTROL_NOTIFY_EMAIL</code></td>
+          <td>Operator email notified when a new tenant completes signup.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3><code>control tenant create | list | delete</code></h3>
+  <pre><code>constellation control tenant create --name acme [--url http://127.0.0.1:8090]
+constellation control tenant list               [--url http://127.0.0.1:8090]
+constellation control tenant delete --name acme [--url http://127.0.0.1:8090]</code></pre>
+  <p>
+    Reads <code>CONTROL_ADMIN_TOKEN</code> from the environment. <code>delete</code> revokes the tenant's tokens,
+    deletes all of its Headscale nodes, and removes its Headscale ACL grant.
+  </p>
+
+  <h2 id="runtime-and-diag"><code>hub</code>, <code>agent</code>, <code>observe</code> &amp; <code>completion</code></h2>
+
+  <h3><code>constellation hub</code> (in-cluster hub server)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flag</th>
+          <th>Default</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>--listen &lt;addr&gt;</code></td>
+          <td><code>:7444</code></td>
+          <td>gRPC listen address for connected cluster agents.</td>
+        </tr>
+        <tr>
+          <td><code>--status &lt;addr&gt;</code></td>
+          <td><code>:7445</code></td>
+          <td>Read-only HTTP status &amp; embedded Web UI address (empty string disables).</td>
+        </tr>
+        <tr>
+          <td><code>--round &lt;duration&gt;</code></td>
+          <td><code>5s</code></td>
+          <td>Interval between global overflow routing decisions.</td>
+        </tr>
+        <tr>
+          <td><code>--forecaster &lt;url&gt;</code></td>
+          <td>—</td>
+          <td>Optional TimesFM forecaster service URL.</td>
+        </tr>
+        <tr>
+          <td><code>--history &lt;file&gt;</code></td>
+          <td>—</td>
+          <td>Optional JSON file persisting per-minute arrival history across hub restarts.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3><code>constellation agent</code> (in-cluster agent &amp; diagnostics)</h3>
+  <ul>
+    <li><code>constellation agent</code>: Runs the namespace controller loop inside the <code>constellation-agent</code> pod.</li>
+    <li><code>constellation agent profile</code>: Runs inside the <code>constellation-profiler</code> DaemonSet to collect cgroup CPU and real kernel CPU/RAM/GPU telemetry.</li>
+    <li>
+      <code>constellation agent cost</code>: Optional local Linux host diagnostic CLI that learns per-ACK CPU/GPU/cycle
+      costs directly from pod cgroups and queue counters without pod exec:
+      <code>--namespace</code>, <code>--deployment</code>, <code>--stream</code>, <code>--group</code>,
+      <code>--redis</code>, <code>--stream-batch</code> (default <code>1</code>), <code>--gpu</code>,
+      <code>--rounds</code>, <code>--half-life</code> (default <code>2</code>), <code>--change-sigma</code> (default
+      <code>3</code>), <code>--target-acks</code>, <code>--max-window-seconds</code> (default <code>30</code>).
+    </li>
+  </ul>
+
+  <h3><code>constellation observe</code> (standalone dry-run observer)</h3>
+  <p>Watch a Redis Stream directly from your terminal and print ARCHES decisions every 5 seconds without applying any scaling changes:</p>
+  <pre><code>constellation observe \
+  --namespace my-app \
+  --deployment my-worker \
+  --redis 127.0.0.1:6379 \
+  --stream orders \
+  --group workers \
+  --stream-batch 5</code></pre>
+  <p>
+    Supports <code>--rounds</code> (<code>0</code> runs continuously), <code>--bundle</code>,
+    <code>--capacity-profiles</code>, <code>--redis-deployment</code>, <code>--redis-service</code>,
+    <code>--auto-profile</code>, <code>--characterize</code>, <code>--node-tools</code>, and <code>--probe-image</code>.
+  </p>
+
+  <h3><code>constellation completion</code></h3>
+  <p>Generate shell completion scripts for <code>bash</code>, <code>zsh</code>, <code>fish</code>, or <code>powershell</code>:</p>
+  <pre><code>source &lt;(constellation completion zsh)
+source &lt;(constellation completion bash)</code></pre>
 
   <h2 id="limits">Current limits</h2>
   <ul>
