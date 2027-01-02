@@ -216,10 +216,10 @@ const limits = [
 
       <nav class="hidden items-center gap-6 text-sm text-slate-400 md:flex">
         <a href="/docs" class="font-medium text-sky-300 transition hover:text-sky-200">Docs</a>
+        <a href="/docs/benchmarks" class="transition hover:text-white">Benchmarks</a>
         <a href="#how-it-works" class="transition hover:text-white">How it works</a>
         <a href="#compare" class="transition hover:text-white">Compare</a>
         <a href="#quickstart" class="transition hover:text-white">Quickstart</a>
-        <a href="#security" class="transition hover:text-white">Security</a>
         <a href="#limits" class="transition hover:text-white">Limits</a>
       </nav>
 
@@ -490,6 +490,36 @@ const limits = [
             </tbody>
           </table>
         </div>
+
+        <!-- Compact verified benchmark highlight strip -->
+        <div class="mt-8 grid gap-4 sm:grid-cols-3">
+          <div class="card-surface rounded-xl p-5">
+            <div class="font-mono text-xs uppercase tracking-wider text-sky-400">2-Cluster Step Overload (N=3)</div>
+            <div class="mt-2 text-2xl font-bold text-white">79.5% → 8.2%</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-400">
+              SLO violations (&gt;5 s) dropped nearly 10× vs Tuned KEDA on 52,110 real PBKDF2 jobs/run, with
+              <strong class="text-slate-200">0 lost / 0 duplicate</strong> across 156,330 warm jobs.
+            </p>
+          </div>
+          <div class="card-surface rounded-xl p-5">
+            <div class="font-mono text-xs uppercase tracking-wider text-emerald-400">Graceful Scale-Down (N=3)</div>
+            <div class="mt-2 text-2xl font-bold text-white">0 interrupted jobs</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-400">
+              On ~8.3 s jobs during scale-down, Tuned KEDA evicted busy pods mid-job (median 5/46 killed); Constellation
+              protected busy pods via <code class="font-mono text-slate-300">pod-deletion-cost</code>.
+            </p>
+          </div>
+          <div class="card-surface rounded-xl p-5">
+            <div class="font-mono text-xs uppercase tracking-wider text-amber-300">Control-Plane Footprint</div>
+            <div class="mt-2 text-2xl font-bold text-white">~10m CPU · ~85 MiB</div>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-400">
+              Combined median overhead of hub, agent, profiler, and receiver Redis under active 330 msg/s overflow.
+              <a href="/docs/benchmarks" class="text-sky-400 underline decoration-sky-400/40 underline-offset-4 hover:text-sky-300">
+                Full methodology &amp; cold-start data →
+              </a>
+            </p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -712,6 +742,7 @@ const limits = [
       </div>
       <div class="flex flex-wrap items-center justify-center gap-5">
         <a href="/docs" class="transition hover:text-slate-200">Docs</a>
+        <a href="/docs/benchmarks" class="transition hover:text-slate-200">Benchmarks</a>
         <a href="/docs/cli-reference" class="transition hover:text-slate-200">CLI Reference</a>
         <a href={githubUrl} target="_blank" rel="noopener noreferrer" class="transition hover:text-slate-200">GitHub</a>
         <a href={releasesUrl} target="_blank" rel="noopener noreferrer" class="transition hover:text-slate-200">Releases</a>

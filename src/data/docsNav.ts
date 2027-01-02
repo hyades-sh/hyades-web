@@ -48,6 +48,11 @@ export const docsNav: DocGroup[] = [
         href: '/docs/networking-and-security',
         description: 'Managed mesh.hyades.sh, self-hosted Headscale, mTLS, tenant ACLs, and control plane.',
       },
+      {
+        title: 'Benchmarks',
+        href: '/docs/benchmarks',
+        description: 'Fair multi-cluster overflow, graceful scale-down, and overhead measurements vs Tuned KEDA.',
+      },
     ],
   },
   {

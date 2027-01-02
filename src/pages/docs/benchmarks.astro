@@ -1,0 +1,226 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const headings = [
+  { id: 'methodology', label: 'Methodology & fairness rules' },
+  { id: 'overflow', label: 'Multi-cluster step overflow (CPU)' },
+  { id: 'graceful-scaledown', label: 'Graceful scale-down on slow jobs' },
+  { id: 'overhead', label: 'Control-plane & agent overhead' },
+  { id: 'takeaways', label: 'Honest takeaways & trade-offs' },
+];
+---
+
+<DocsLayout
+  title="Benchmarks"
+  description="Fair, reproducible benchmarks comparing Constellation against Tuned KEDA and static multi-cluster splits on real heterogeneous amd64/arm64 Kubernetes clusters over Headscale + mTLS."
+  section="Core Capabilities"
+  headings={headings}
+>
+  <h2 id="methodology">Methodology &amp; fairness rules</h2>
+  <p>
+    Every benchmark below was executed on two real heterogeneous Kubernetes clusters (an <code>amd64</code> home
+    cluster connected over WAN Headscale + mTLS to a 4-node <code>arm64</code> edge helper cluster) using real CPU
+    compute (<strong>PBKDF2-HMAC-SHA256</strong> hashing per queued Redis Stream message — zero synthetic
+    <code>sleep</code>).
+  </p>
+  <ul>
+    <li><strong>Fairly tuned baselines:</strong> KEDA <code>v2.14.0</code> was configured with Redis 7 consumer-group <code>lagCount</code> (not the legacy <code>pendingEntriesCount</code>), <code>pollingInterval: 5</code> matching Constellation's 5 s control loop, and responsive HPA scale-up policies.</li>
+    <li><strong>Single-clock latency:</strong> End-to-end latency is measured from producer enqueue (<code>t0</code>) to worker completion + <code>XACK</code>, corrected for cross-cluster clock offset via symmetric Redis <code>TIME</code> midpoint probing before collection.</li>
+    <li><strong>Repeats:</strong> Every configuration ran <strong>N = 3</strong> times with identical traffic schedules; medians and min–max ranges are reported below.</li>
+    <li><strong>Cold vs Warm reported separately:</strong> Automatic remote installation (<code>--install-apps</code> starting from 0 remote pods) is shown side by side with warm-helper runs so cold-start ramp latency is never hidden.</li>
+  </ul>
+
+  <h2 id="overflow">Multi-cluster step overflow (52,110 jobs/run, SLO = 5 s)</h2>
+  <p>
+    Home cluster capacity was calibrated at <code>212.9 jobs/s</code> (4 worker replicas, 1 CPU limit per pod,
+    <code>batchSize: 5</code>, 120,000 PBKDF2 iterations per job). Each run delivered <strong>52,110 jobs</strong> over
+    an exact 270-second step schedule:
+  </p>
+  <ul>
+    <li><strong>Phase 1 (0–60 s):</strong> <code>96 jobs/s</code> (~45% of home capacity — home cluster keeps up alone).</li>
+    <li><strong>Phase 2 (60–180 s):</strong> <code>330 jobs/s</code> (~155% of home capacity — sustained 2-minute overload).</li>
+    <li><strong>Phase 3 (180–270 s):</strong> <code>75 jobs/s</code> (~35% of home capacity — return to local).</li>
+  </ul>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Baseline (N = 3)</th>
+          <th>p50</th>
+          <th>p95 (min–max)</th>
+          <th>SLO Viol (&gt;5 s)</th>
+          <th>Remote Jobs</th>
+          <th>Lost / Unacked</th>
+          <th>Duplicates</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Tuned KEDA</strong> (1 cluster, max 4)</td>
+          <td>23.23 s</td>
+          <td>51.49 s (51.33–51.52)</td>
+          <td><strong>79.53%</strong></td>
+          <td>0 (0%)</td>
+          <td>7 / run</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><strong>Static 50/50</strong> (2 clusters + KEDA)</td>
+          <td>0.13 s</td>
+          <td>12.38 s (12.30–13.58)</td>
+          <td><strong>16.08%</strong></td>
+          <td>26,028 (49.9%)</td>
+          <td>47 / run</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><strong>Weighted 70/30</strong> (2 clusters + KEDA)</td>
+          <td>1.79 s</td>
+          <td>11.69 s (11.56–11.73)</td>
+          <td><strong>7.36%</strong></td>
+          <td>15,616 (30.0%)</td>
+          <td>21 / run</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><strong>Constellation Cold</strong> (<code>--install-apps</code>, 0→7)</td>
+          <td>5.98 s</td>
+          <td>16.80 s (16.47–16.83)</td>
+          <td><strong>54.91%</strong></td>
+          <td>12,979 (24.9%)</td>
+          <td>1 / run</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><strong>Constellation Warm</strong></td>
+          <td><strong>0.85 s</strong></td>
+          <td><strong>12.47 s</strong> (12.25–13.42)</td>
+          <td><strong>8.20%</strong></td>
+          <td><strong>12,922 (24.8%)</strong></td>
+          <td><strong>0</strong> (0 / 156,330)</td>
+          <td><strong>0</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <ul>
+    <li><strong>Local-first efficiency:</strong> During Phase 1 (<code>0–60 s</code>), Constellation kept <code>remote_pods = 0</code> and sent <strong>0% WAN traffic</strong>. Across the full run it moved only <strong>24.8%</strong> of jobs remotely — less than both <code>Static 50/50</code> (49.9%) and <code>Weighted 70/30</code> (30.0%).</li>
+    <li><strong>Zero lost jobs at scale:</strong> Across all 3 warm repeats (<strong>156,330 real jobs</strong>), Constellation completed <strong>100% with 0 lost and 0 duplicate jobs</strong>. Under KEDA, scale-down evictions during cooldown left 7–47 in-flight jobs/run unacked in dead consumers' PELs.</li>
+    <li><strong>Matches pre-tuned static weights without manual tuning:</strong> <code>Constellation Warm</code> achieved <code>8.20%</code> SLO violations and <code>0.85 s</code> median latency — matching <code>Weighted 70/30</code> (<code>7.36%</code>, <code>1.79 s</code> p50) without knowing the cluster capacity ratio ahead of time.</li>
+    <li><strong>Transparent cold-start cost:</strong> On a completely cold helper (<code>--install-apps</code>), Constellation auto-installed the worker Deployment and ConfigMap over mTLS within ~17 s of spike onset and scaled <code>0 → 7</code> <code>arm64</code> replicas, cutting p95 from <code>51.49 s</code> to <code>16.80 s</code>. However, the ~35 s reactive cold-start ramp temporarily pushed 54.9% of jobs past the tight 5 s SLO — which is why optional <a href="/docs/autoscaling-and-gpus#forecasting">proactive TimesFM pre-warming</a> exists for predictable bursts.</li>
+  </ul>
+
+  <h2 id="graceful-scaledown">Graceful scale-down on slow jobs (~8.3 s/job, SLO = 25 s)</h2>
+  <p>
+    Long-running AI, video, or compute jobs suffer badly when an autoscaler kills pods mid-execution. We ran a
+    heavyweight PBKDF2 workload (~8.3 s compute per job, <code>batchSize: 1</code>, <code>minReplicas: 1</code>,
+    <code>maxReplicas: 4</code>): 75 s peak at <code>0.45 jobs/s</code> (scaling <code>1 → 4</code>) followed by 135 s
+    steady low load at <code>0.09 jobs/s</code> (triggering scale-down while pods remain busy). Workers trap
+    <code>SIGTERM</code> and log an interruption event whenever terminated mid-job.
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>System (N = 3, 46 jobs/run)</th>
+          <th>Interrupted Jobs (r1, r2, r3)</th>
+          <th>Median Interrupted</th>
+          <th>Completed / Sent</th>
+          <th>p50</th>
+          <th>p95 (SLO = 25 s)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Tuned KEDA <code>v2.14.0</code></strong> (<code>lagCount: "1"</code>)</td>
+          <td><code>4, 5, 5</code></td>
+          <td><strong>5</strong> (~10.9%)</td>
+          <td>41–42 / 46</td>
+          <td>12.72 s</td>
+          <td>16.90 s</td>
+        </tr>
+        <tr>
+          <td><strong>Constellation <code>v0.1.3</code></strong> (<code>pod-deletion-cost: "100"</code>)</td>
+          <td><code>0, 0, 0</code></td>
+          <td><strong>0</strong></td>
+          <td><strong>46 / 46</strong> (0 lost)</td>
+          <td>12.54 s</td>
+          <td><strong>15.14 s</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    <strong>Why this happens:</strong> KEDA's <code>lagCount</code> trigger watches unread stream lag only. As soon as
+    workers pull jobs into execution and unread lag hits <code>0</code>, KEDA scales down immediately—killing pods 5.0
+    to 7.5 seconds into an 8.3-second job on every run. Constellation checks in-flight <code>XPENDING</code> work per
+    pod, annotates busy pods with <code>controller.kubernetes.io/pod-deletion-cost: "100"</code>, and evicts only idle
+    pods.
+  </p>
+
+  <h2 id="overhead">Control-plane &amp; agent overhead</h2>
+  <p>
+    Measured continuously via <code>kubectl top pods</code> during active 330 msg/s cross-cluster overflow (42–84
+    samples per component):
+  </p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Component</th>
+          <th>Median CPU</th>
+          <th>Peak CPU</th>
+          <th>Median RAM</th>
+          <th>Peak RAM</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>constellation-hub</code></td>
+          <td><strong>1.0 m</strong></td>
+          <td>2 m</td>
+          <td><strong>30 MiB</strong></td>
+          <td>32 MiB</td>
+        </tr>
+        <tr>
+          <td><code>constellation-agent</code></td>
+          <td><strong>7.0 m</strong></td>
+          <td>16 m</td>
+          <td><strong>41 MiB</strong></td>
+          <td>44 MiB</td>
+        </tr>
+        <tr>
+          <td><code>constellation-profiler</code> (DaemonSet)</td>
+          <td><strong>2.0 m</strong></td>
+          <td>5 m</td>
+          <td><strong>12 MiB</strong></td>
+          <td>14 MiB</td>
+        </tr>
+        <tr>
+          <td><code>constellation-redis</code></td>
+          <td><strong>2.0 m</strong></td>
+          <td>2 m</td>
+          <td><strong>3 MiB</strong></td>
+          <td>4 MiB</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    Combined footprint per cluster is roughly <strong>~10 millicores CPU and ~85 MiB RAM</strong> while routing tens of
+    thousands of jobs over encrypted Headscale + mTLS.
+  </p>
+
+  <h2 id="takeaways">Honest takeaways &amp; trade-offs</h2>
+  <ul>
+    <li><strong>When Constellation wins clearly:</strong> Single-cluster hardware ceilings (cutting p95 from <code>51.5 s</code> to <code>12.5 s</code> and SLO violations from <code>79.5%</code> to <code>8.2%</code>), heterogeneous clusters where static splits misbalance, and slow compute/AI jobs where mid-job eviction wastes expensive seconds (<code>0</code> vs <code>5</code> interrupted jobs).</li>
+    <li><strong>Where static pre-tuned weights can still compete:</strong> If you already know your exact cluster capacity ratio in advance, traffic never shifts, and you don't mind paying WAN latency and keeping remote workers warm at low load, a static weighted split avoids reactive cold-start ramp latency.</li>
+    <li><strong>Cold-start trade-off:</strong> Starting a helper cluster from <code>0</code> pods via <code>--install-apps</code> takes ~17–35 s to deploy and ramp replicas during an instantaneous 3.4× spike; use warm helpers or optional TimesFM pre-warming when tight SLOs (&lt;5 s) must hold through sudden spikes.</li>
+  </ul>
+</DocsLayout>
